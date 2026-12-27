@@ -3,7 +3,7 @@
 A GNOME Shell extension: a 30 px bar at the top of the screen that is the panel
 and the taskbar in one. Made for Fedora, GNOME Shell 51.
 
-![The left and the right half of the bar, with the traffic popup open](docs/bar.png)
+![The left and the right half of the bar, with a song in Spotify and the traffic popup open](docs/bar.png)
 
 Left to right: Show Apps, workspaces, open windows, a plus for a new Ghostty tab,
 closed pinned apps, CPU load and memory, network traffic, Claude usage, tray,
