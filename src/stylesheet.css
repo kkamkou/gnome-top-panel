@@ -22,6 +22,9 @@
 #panel.twoka .twoka-name { margin: 0 12px 2px 12px; }
 #panel.twoka .twoka-minimized .twoka-name { color: #a09a93; }
 #panel.twoka .twoka-minimized .twoka-icon { color: #c9b8ab; }
+/* the gauge is below the song */
+#panel.twoka .twoka-song .twoka-name { margin-bottom: 6px; }
+#panel.twoka .twoka-paused .twoka-name { color: #a09a93; }
 #panel.twoka .twoka-attention .twoka-name { color: #ff8429; }
 #panel.twoka .twoka-attention .twoka-icon { color: #1a0c02; }
 #panel.twoka .twoka-focused .twoka-icon { color: #ffffff; }
@@ -31,6 +34,9 @@
 #panel.twoka .twoka-sound.twoka-muted { color: #a09a93; }
 #panel.twoka .twoka-focused .twoka-sound { color: #1a0c02; }
 #panel.twoka .twoka-sound:hover { color: #ffffff; }
+#panel.twoka .twoka-control { color: #a8a29b; padding-bottom: 2px; }
+#panel.twoka .twoka-control:hover,
+#panel.twoka .twoka-control:focus { color: #ffffff; }
 #panel.twoka .twoka-closed .twoka-icon { margin: 2px 4px 4px 4px; color: #a8a29b; }
 
 #panel.twoka .twoka-claude-icon { color: #a09a93; }

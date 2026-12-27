@@ -13,6 +13,7 @@ import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {isNamedAfter, NAME_MAX, shortTitle} from './logic.js';
+import {Player} from './player.js';
 import {Sound} from './sound.js';
 
 const ICON_CANVAS = 24; // bundled icons are drawn at their final size inside 24 x 24
@@ -38,7 +39,7 @@ function createIcon(app, iconsDir) {
 
 /** An open window, or a closed pinned app when `window` is null. */
 export const TaskButton = GObject.registerClass({
-    Signals: {'menu-toggled': {}, 'mute-clicked': {}},
+    Signals: {'menu-toggled': {}, 'mute-clicked': {}, 'synced': {}},
 },
 class TaskButton extends St.Button {
     constructor(app, window, iconsDir) {
@@ -53,6 +54,7 @@ class TaskButton extends St.Button {
         });
         this.app = app;
         this.window = window;
+        this.song = null;
 
         const box = new St.BoxLayout();
         box.add_child(new St.Bin({
@@ -110,7 +112,7 @@ class TaskButton extends St.Button {
     setStreams(streams) {
         this.streams = streams;
         this.muted = streams.length > 0 && streams.every(({muted}) => muted);
-        this._mark.visible = streams.length > 0;
+        this._mark.visible = streams.length > 0 && !this.song;
         this._mark.child.icon_name = this.muted ? 'audio-volume-muted-symbolic' : 'audio-volume-high-symbolic';
         this._mark.accessible_name = this.muted ? 'Unmute' : 'Mute';
         if (this.muted)
@@ -120,15 +122,25 @@ class TaskButton extends St.Button {
         this.queue_relayout();
     }
 
+    /** The song takes the place of the window title, and controls that of the sound mark. */
+    setSong(song, playing) {
+        this.song = song;
+        this._paused = !!song && !playing;
+        this._mark.visible = this.streams.length > 0 && !song;
+        this._sync();
+    }
+
     _sync() {
         const {window} = this;
-        this._name.text = shortTitle(window.title, this.app.get_name());
+        this._name.text = this.song?.title ?? shortTitle(window.title, this.app.get_name());
         this.accessible_name = window.title ?? this.app.get_name();
 
         const states = {
             focused: this.focused,
             minimized: window.minimized,
             attention: this.attention,
+            song: !!this.song,
+            paused: this._paused,
         };
         for (const [name, on] of Object.entries(states)) {
             if (on)
@@ -137,6 +149,7 @@ class TaskButton extends St.Button {
                 this.remove_style_class_name(`twoka-${name}`);
         }
         this.queue_relayout();
+        this.emit('synced');
     }
 
     _onClicked(mouseButton) {
@@ -191,7 +204,12 @@ export class Taskbar extends EventEmitter {
         this._tracker = Shell.WindowTracker.get_default();
         this._favorites = AppFavorites.getAppFavorites();
         this._sound = new Sound();
-        this._sound.connect('changed', () => this._syncSound());
+        this._sound.connect('changed', () => {
+            this._syncSound();
+            this.emit('changed');
+        });
+        this.player = new Player();
+        this.player.connect('changed', () => this._syncSong());
 
         const queueSync = () => this._queueSync();
         this._favorites.connectObject('changed', queueSync, this);
@@ -209,6 +227,7 @@ export class Taskbar extends EventEmitter {
         if (this._later)
             global.compositor.get_laters().remove(this._later);
         this._sound.destroy();
+        this.player.destroy();
         this._workspace.disconnectObject(this);
         global.workspace_manager.disconnectObject(this);
         Shell.AppSystem.get_default().disconnectObject(this);
@@ -263,6 +282,27 @@ export class Taskbar extends EventEmitter {
         this.windows = this._update(this.windows, entries);
         this.closed = this._update(this.closed, closed);
         this._syncSound();
+        this._syncSong();
+    }
+
+    /** The window that shows the song, if there is one. */
+    get songButton() {
+        return this.windows.find(button => button.song);
+    }
+
+    toggleMute(button) {
+        this._sound.setMuted(button.streams, !button.muted);
+    }
+
+    // Only one window gets it, because there is only one set of controls
+    _syncSong() {
+        const {song, playing} = this.player;
+        const owner = this.windows.find(({app}) => isNamedAfter(['spotify'], app.get_name(), app.get_id()));
+        for (const button of this.windows) {
+            const own = button === owner ? song : null;
+            if (own || button.song)
+                button.setSong(own, playing);
+        }
         this.emit('changed');
     }
 
@@ -289,7 +329,8 @@ export class Taskbar extends EventEmitter {
     _create(app, window) {
         window?.connectObject('notify::skip-taskbar', () => this._queueSync(), this);
         const button = new TaskButton(app, window, this._iconsDir);
-        button.connect('mute-clicked', () => this._sound.setMuted(button.streams, !button.muted));
+        button.connect('mute-clicked', () => this.toggleMute(button));
+        button.connect('synced', () => this.emit('changed'));
         this.emit('button-added', button);
         return button;
     }

@@ -2,7 +2,8 @@ import System from 'system';
 
 import {
     addSample, addTraffic, busiest, fitNames, forecast, formatBytes, formatDuration, formatRate, isNamedAfter,
-    parseClaude, parseCpu, parseMemory, parseParent, parseProcesses, parseStreams, parseTraffic, runsOut, shortTitle,
+    parseClaude, parseCpu, parseMemory, parseParent, parseProcesses, parseSong, parseStreams, parseTraffic, runsOut,
+    shortTitle,
 } from '../src/logic.js';
 
 let failed = 0;
@@ -51,6 +52,10 @@ const sample = (time, used) => ({time, used});
 check('samples', addSample([sample(10, 1), sample(20, 1)], sample(30, 4), 5), [sample(10, 1), sample(20, 1), sample(30, 4)]);
 check('samples, new 5 hours', addSample([sample(10, 50), sample(20, 60)], sample(30, 0), 25), [sample(30, 0)]);
 check('samples, just before the reset', addSample([sample(26, 60)], sample(30, 1), 25), [sample(30, 1)]);
+
+check('song', parseSong({'xesam:title': ' Paper Boats ', 'mpris:length': 228000000}), {title: 'Paper Boats', length: 228000000});
+check('song without a length', parseSong({'xesam:title': 'Paper Boats'}), {title: 'Paper Boats', length: 0});
+check('no song', [parseSong(undefined), parseSong({}), parseSong({'xesam:title': ''})], [null, null, null]);
 
 check('durations', [0, 11, 59.6, 71, 120].map(formatDuration), ['0m', '11m', '59m', '1h 11m', '2h 0m']);
 

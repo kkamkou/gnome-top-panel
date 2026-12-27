@@ -32,6 +32,8 @@ Don't enable it together with Dash to Panel. Both take over the panel.
 | Window | middle click, Ctrl + click | new window |
 | Window, pinned app | right click | app menu |
 | Speaker on a window | click | mute the app, or unmute it |
+| Spotify | click a button | previous song, pause or play, next song |
+| Spotify | middle click on pause | mute; the button is a crossed speaker then, and a click unmutes |
 | Plus | click | new tab in the Ghostty window used last, or start Ghostty |
 | Closed pinned app | click | new window here; apps that only have one window show that one |
 | CPU | hover | load of each core, memory, and the busiest programs |
@@ -64,6 +66,16 @@ There is no speaker when only the icon of a window fits.
 
 This needs `pactl`, from `pulseaudio-utils` on Fedora. Without it there are no
 speakers.
+
+## Spotify
+
+While Spotify has a song, its window shows the song instead of the window title,
+with three buttons, and a line for how far the song is. A paused song is dimmed.
+The line moves every 2 seconds, together with the CPU and traffic graphs.
+
+There is one set of buttons, so a second Spotify window looks like any other. When
+only the icon fits, there are no buttons. The song comes over MPRIS, from Spotify
+only; other players keep their window title.
 
 ## CPU, memory and traffic
 

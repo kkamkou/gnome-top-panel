@@ -27,6 +27,7 @@ const ICON_HALF = 34;
 const PADDING = 12;
 const GAP = 4;
 const GAP_FOCUSED = 12;
+const CONTROL = 26;
 const APPS = 34;
 const WORKSPACE = 30;
 const CLOSED = 32;
@@ -66,6 +67,7 @@ class Bar extends St.Widget {
         this._buildApps();
         this._buildWorkspaces();
         this._buildTaskbar(iconsDir);
+        this._buildControls();
         this._buildPlus();
         this._buildStats(settings);
         this._buildClock();
@@ -207,7 +209,55 @@ class Bar extends St.Widget {
             });
             this.add_child(button);
         });
-        this._taskbar.connect('changed', () => this.queue_relayout());
+        this._taskbar.connect('changed', () => {
+            this._syncControls();
+            this.queue_relayout();
+        });
+    }
+
+    /** Previous, pause and next, on the plate of Spotify. */
+    _buildControls() {
+        const {player} = this._taskbar;
+        const create = (icon, name, onClick) => {
+            const button = new St.Button({
+                style_class: 'twoka-control',
+                button_mask: St.ButtonMask.PRIMARY | St.ButtonMask.MIDDLE,
+                can_focus: true,
+                track_hover: true,
+                visible: false,
+                accessible_name: name,
+                child: new St.Icon({icon_name: icon, icon_size: 16}),
+            });
+            button.connect('clicked', (_button, mouseButton) => onClick(mouseButton));
+            this._watch(button);
+            this.add_child(button);
+            return button;
+        };
+        this._controls = [
+            create('media-skip-backward-symbolic', 'Previous song', () => player.previous()),
+            create('media-playback-start-symbolic', 'Play', mouseButton => {
+                const button = this._taskbar.songButton;
+                if (button.muted || mouseButton === Clutter.BUTTON_MIDDLE)
+                    this._taskbar.toggleMute(button);
+                else
+                    player.toggle();
+            }),
+            create('media-skip-forward-symbolic', 'Next song', () => player.next()),
+        ];
+    }
+
+    _syncControls() {
+        const button = this._taskbar.songButton;
+        this._controls.forEach(control => {
+            control.visible = !!button;
+        });
+
+        const toggle = this._controls[1];
+        const [icon, name] = button?.muted ? ['audio-volume-muted-symbolic', 'Unmute']
+            : this._taskbar.player.playing ? ['media-playback-pause-symbolic', 'Pause']
+                : ['media-playback-start-symbolic', 'Play'];
+        toggle.child.icon_name = icon;
+        toggle.accessible_name = name;
     }
 
     _buildPlus() {
@@ -251,6 +301,7 @@ class Bar extends St.Widget {
             this._cpu.text = `${Math.round(this._stats.cpu.at(-1) * 100)}%`;
             this._received.text = formatRate(this._stats.received.at(-1));
             this._sent.text = formatRate(this._stats.sent.at(-1));
+            this._taskbar.player.tick();
             this._repaint();
         };
         this._stats.connect('changed', update);
@@ -394,6 +445,7 @@ class Bar extends St.Widget {
 
     _layoutLeft(end) {
         const {windows, closed} = this._taskbar;
+        const controlsWidth = this._controls.length * CONTROL;
         const fits = (x, width) => x + width <= end;
         let x = EDGE_LEFT;
 
@@ -405,23 +457,30 @@ class Bar extends St.Widget {
 
         const focused = windows.findIndex(button => button.focused);
         const fixed = windows.length * (ICON_HALF + GAP) + GAP_FOCUSED - GAP +
-            GAP + PLUS + PLUS_GAP + closed.length * (CLOSED + CLOSED_GAP);
+            GAP + PLUS + PLUS_GAP + closed.length * (CLOSED + CLOSED_GAP) +
+            (this._taskbar.songButton ? controlsWidth : 0);
         const names = fitNames(windows.map(button => button.nameWidth), focused, end - x - fixed, 2 * PADDING);
 
         const monitor = Main.layoutManager.primaryMonitor;
         this._windowPlates = [];
+        this._controls.forEach(control => place(control, 0, 0));
         windows.forEach((button, i) => {
-            const width = ICON_HALF + (names[i] === null ? 0 : names[i] + 2 * PADDING);
+            const named = names[i] !== null;
+            const controls = button.song && named ? controlsWidth : 0;
+            const width = ICON_HALF + (named ? names[i] + 2 * PADDING : 0) + controls;
             if (!fits(x, width)) {
                 place(button, 0, 0);
                 return;
             }
-            place(button, x + SLANT, width);
+            const nameEnd = x + width - controls;
+            place(button, x + SLANT, nameEnd - x);
+            if (controls)
+                this._controls.forEach((control, j) => place(control, nameEnd + SLANT + j * CONTROL, CONTROL));
             button.window.set_icon_geometry(new Mtk.Rectangle({
                 x: Math.round(monitor.x + x + SLANT), y: monitor.y, width: Math.round(width), height: HEIGHT,
             }));
-            this._windowPlates.push({button, left: x, right: x + width, named: names[i] !== null});
-            x += width + (button.focused ? GAP_FOCUSED : GAP);
+            this._windowPlates.push({button, left: x, right: x + width, nameEnd, named});
+            x += width + (button.focused && !controls ? GAP_FOCUSED : GAP); // room for the foot of the tab
         });
 
         x += GAP;
@@ -493,16 +552,22 @@ class Bar extends St.Widget {
         });
     }
 
-    _drawWindow(cr, {button, left, right, named}) {
+    _drawWindow(cr, {button, left, right, nameEnd, named}) {
         const middle = left + ICON_HALF;
+        const controls = nameEnd < right;
         if (button.focused) {
-            Shapes.tab(cr, left, right, Color.ICON_FOCUSED, {footLeft: true});
+            const footRight = !controls;
+            Shapes.tab(cr, left, nameEnd, Color.ICON_FOCUSED, {footLeft: true, footRight});
             if (named) {
-                Shapes.tab(cr, middle, right, Color.ACCENT);
+                Shapes.tab(cr, middle, nameEnd, Color.ACCENT, {footRight});
                 Shapes.tabShadow(cr, middle);
             }
             if (isLit(button, button.menuOpen))
-                Shapes.tab(cr, left, right, Color.WHITE, {footLeft: true, ...HOVER});
+                Shapes.tab(cr, left, nameEnd, Color.WHITE, {footLeft: true, footRight, ...HOVER});
+            if (controls) {
+                this._drawControls(cr, middle, nameEnd, right, Color.DARK, Color.ACCENT_TRACK);
+                Shapes.tabShadow(cr, nameEnd, {onControls: true});
+            }
             return;
         }
 
@@ -514,6 +579,23 @@ class Bar extends St.Widget {
             Shapes.plate(cr, middle, right, Color.PLATE, {roundRight: true});
         if (isLit(button, button.menuOpen))
             Shapes.plate(cr, left, right, Color.WHITE, {roundLeft: true, roundRight: true, ...HOVER});
+        if (controls)
+            this._drawControls(cr, middle, nameEnd, right, this._taskbar.player.playing ? Color.ACCENT : Color.DIM);
+    }
+
+    // The gauge below the song, and the part of the plate from `left` on, which
+    // looks the same with and without the focus
+    _drawControls(cr, middle, left, right, ...gaugeColors) {
+        Shapes.gauge(cr, middle + SLANT + PADDING, left - middle - 2 * PADDING,
+            this._taskbar.player.share, ...gaugeColors);
+        Shapes.plate(cr, left, right, Color.PLATE_LIGHT, {roundRight: true});
+        this._controls.forEach((control, i) => {
+            const start = left + i * CONTROL;
+            if (isLit(control))
+                Shapes.plate(cr, start, start + CONTROL, Color.WHITE, {roundRight: start + CONTROL === right, ...HOVER});
+            if (i > 0)
+                Shapes.seam(cr, start);
+        });
     }
 
     _drawClaude(cr) {

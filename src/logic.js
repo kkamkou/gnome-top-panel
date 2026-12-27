@@ -270,6 +270,15 @@ export function parseStreams(json) {
 }
 
 /**
+ * @param {?object} metadata - of an MPRIS player
+ * @returns {?{title: string, length: number}} length in microseconds, 0 when unknown
+ */
+export function parseSong(metadata) {
+    const title = metadata?.['xesam:title']?.trim();
+    return title ? {title, length: metadata['mpris:length'] ?? 0} : null;
+}
+
+/**
  * @param {string} stat - content of /proc/<pid>/stat
  * @returns {number} the process that started it
  */

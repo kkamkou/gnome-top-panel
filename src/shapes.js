@@ -73,29 +73,30 @@ export function seam(cr, x) {
     ]);
 }
 
-/** The focused window: a plate that grows out of the line with curved feet. */
-export function tab(cr, left, right, color, {footLeft = false, alpha = 1} = {}) {
+/** The focused window: a plate that grows out of the line with curved feet, or a straight cut. */
+export function tab(cr, left, right, color, {footLeft = false, footRight = true, alpha = 1} = {}) {
     setColor(cr, color, alpha);
     fillPolygon(cr, [
         ...footLeft ? [[slanted(left, LINE) - 13, LINE]] : [],
         [slanted(left, LINE), LINE, footLeft ? 7 : 0],
         [slanted(left, TOP), TOP, footLeft ? 4 : 0],
-        [slanted(right, TOP), TOP, 4],
-        [slanted(right, LINE), LINE, 7],
-        [slanted(right, LINE) + 13, LINE],
+        [slanted(right, TOP), TOP, footRight ? 4 : 0],
+        [slanted(right, LINE), LINE, footRight ? 7 : 0],
+        ...footRight ? [[slanted(right, LINE) + 13, LINE]] : [],
     ]);
 }
 
-/** Shadow of the name half on the icon half of a tab, left of where they meet. */
-export function tabShadow(cr, x) {
+/** Shadow of the name half of a tab on the icon half, left of `x`, or on the controls, right of it. */
+export function tabShadow(cr, x, {onControls = false} = {}) {
+    const bottom = onControls ? BOTTOM : LINE;
     [0.42, 0.18].forEach((alpha, i) => {
-        const right = x - i;
+        const right = onControls ? x + i + 1 : x - i;
         setColor(cr, '#000000', alpha);
         fillPolygon(cr, [
-            [slanted(right - 1, LINE), LINE],
+            [slanted(right - 1, bottom), bottom],
             [slanted(right - 1, TOP), TOP],
             [slanted(right, TOP), TOP],
-            [slanted(right, LINE), LINE],
+            [slanted(right, bottom), bottom],
         ]);
     });
 }

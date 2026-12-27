@@ -40,8 +40,12 @@ The **Plate** with nine dots that opens the app grid.
 _Avoid_: Start menu, launcher
 
 **Sound mark**:
-The speaker in the name half of a window whose app is playing something.
+The speaker in the name half of a window whose app is playing something. Spotify has **Controls** instead.
 _Avoid_: Volume icon (that is the one in the **System plate**)
+
+**Controls**:
+The three buttons on the right of the Spotify **Plate**: previous, pause and next. They stay dark when it is the **Tab**.
+_Avoid_: Media buttons, player
 
 **Plus**:
 The **Plate** that opens a new Ghostty tab.
@@ -76,5 +80,5 @@ The average use since the 5 hours began. An even pace uses them up exactly at th
 _Avoid_: Rate, burn rate
 
 **Gauge**:
-The thin line at the foot of a **Plate**: how much of the 5 hours is left in the **Claude plate**, and how much memory is in use in the CPU one.
+The thin line at the foot of a **Plate**: how much of the 5 hours is left in the **Claude plate**, how much memory is in use in the CPU one, and how far the song is in the Spotify one.
 _Avoid_: Underline, progress bar
