@@ -7,6 +7,7 @@ const BOTTOM = 26;
 const LINE = 28;
 
 export const Color = {
+    BAR: '#161616',
     ACCENT: '#ff8429',
     ICON: '#d4590b',
     ICON_FOCUSED: '#b14804',
@@ -56,6 +57,17 @@ export function plate(cr, left, right, color, {roundLeft = false, roundRight = f
         [slanted(left, TOP), TOP, l],
         [slanted(right, TOP), TOP, r],
         [right, BOTTOM, r],
+    ]);
+}
+
+/** Cut between two parts of a plate that have the same colour. */
+export function seam(cr, x) {
+    setColor(cr, Color.BAR);
+    fillPolygon(cr, [
+        [x, BOTTOM],
+        [slanted(x, TOP), TOP],
+        [slanted(x, TOP) + 1, TOP],
+        [x + 1, BOTTOM],
     ]);
 }
 

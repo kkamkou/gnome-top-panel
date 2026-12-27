@@ -18,6 +18,7 @@ check('names are capped', fitNames([500], -1, 1000, 24), [216]);
 check('unfocused names shorten first', fitNames([200, 200, 60], 0, 432, 24), [200, 100, 60]);
 check('then unfocused windows lose their name', fitNames([200, 200, 200], 1, 300, 24), [null, 200, null]);
 check('the focused name shortens last', fitNames([200, 200, 200], 1, 124, 24), [null, 100, null]);
+check('a short focused name stays', fitNames([200, 27], 1, 60, 24), [null, 27]);
 check('no room at all', fitNames([200, 200], 0, 20, 24), [null, null]);
 check('no windows', fitNames([], -1, 500, 24), []);
 
@@ -37,6 +38,7 @@ check('usage, no reset', parseClaude('5h: 0% | 7d: 25%'), usage('0%', '25%', nul
 check('tokens', parseClaude('128k tok | $3.47'), {parts: ['128k tok', '$3.47']});
 check('error', parseClaude('Claude: token expired'), {parts: ['token expired']});
 check('jq missing', parseClaude('statusline: jq not installed'), {parts: ['jq not installed']});
+check('long error', parseClaude('Claude: could not refresh the OAuth token'), {parts: ['could not refresh the O…']});
 check('empty', [parseClaude(''), parseClaude(null)], [{parts: ['no data']}, {parts: ['no data']}]);
 
 check('pace, full before the reset', forecast(72, 135), {atReset: 72 / 165 * 300, fullIn: 28 / 72 * 165});

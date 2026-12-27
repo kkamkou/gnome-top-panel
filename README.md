@@ -40,7 +40,10 @@ Don't enable it together with Dash to Panel. Both take over the panel.
 | Empty part | drag down | take the maximised window off the bar |
 
 When names no longer fit, they shorten first, then unfocused windows shrink to
-their icon.
+their icon. A dark icon on bright orange means that the window wants attention.
+
+A plate is lit while the pointer or the keyboard focus is on it, or its menu is
+open.
 
 Windows are in the order their apps were opened, so a new app appears on the
 right. The plus is hidden when Ghostty is not installed. The power mode has no
@@ -65,7 +68,8 @@ The plate shows the time until the 5 hours reset and the share of them used, the
 the share used of the 7 days. The numbers come from a script, by default
 `~/.programs/scripts/claude-quota.sh`. It runs in the background every 2 minutes
 and never more often, because the usage API is rate limited. The script and the
-interval are in the settings. An empty script hides the plate.
+interval are in the settings. An empty script hides the plate. A script that takes
+longer than a minute is stopped.
 
 The popup compares the use with an even pace and says when the 5 hours run out if
 you go on at the average pace so far. It uses the numbers the bar already has, so

@@ -15,7 +15,7 @@ const DELAY = 300; // ms, so that nothing flashes while the pointer crosses the 
 const DISTANCE = 6; // from the bar
 const WIDTH = 256;
 const CORES_HEIGHT = 32;
-const METER_WIDTH = 68;
+const METER_WIDTH = 64;
 const METER_HEIGHT = 6;
 const CHART_HEIGHT = 78;
 const LABEL_MINUTES = 90; // after that, the curve reaches the text in the chart
@@ -75,7 +75,7 @@ class CpuPopup extends St.BoxLayout {
     _createRow() {
         const row = {name: label('', 'twoka-process-name'), value: label('', 'twoka-process-share'), share: 0};
         row.meter = drawing({width: METER_WIDTH, height: METER_HEIGHT, y_align: Clutter.ActorAlign.CENTER},
-            cr => Shapes.meter(cr, METER_WIDTH, METER_HEIGHT, row.share));
+            cr => row.value.text && Shapes.meter(cr, METER_WIDTH, METER_HEIGHT, row.share));
         const box = new St.BoxLayout({style_class: 'twoka-process'});
         [row.name, row.meter, row.value].forEach(actor => box.add_child(actor));
         this.add_child(box);

@@ -6,12 +6,14 @@ import St from 'gi://St';
 
 import {addSample, parseClaude, SESSION_MINUTES} from './logic.js';
 
+const TIMEOUT = 60; // seconds, well below the shortest interval
+
 // The usage API is rate limited. These outlive the bar, because locking the
 // screen disables the extension and unlocking must not cause an extra run.
 let lastRun = -Infinity; // seconds, monotonic
 let lastOutput = null;
 let lastSession = null;
-let running = false;
+let running = null; // promise of the current run
 
 const now = () => GLib.get_monotonic_time() / 1e6;
 
@@ -31,6 +33,39 @@ function remember(output) {
     lastSession = {start, end, time, used, samples};
 }
 
+/** Runs the script and keeps what it printed. Never rejects. */
+async function runScript(path) {
+    lastRun = now();
+    const cancellable = new Gio.Cancellable();
+    let timer = 0;
+    try {
+        const process = Gio.Subprocess.new([path.replace(/^~(?=\/)/, GLib.get_home_dir())],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, TIMEOUT, () => {
+            timer = 0;
+            process.force_exit();
+            cancellable.cancel(); // its children may still hold the pipe
+            return GLib.SOURCE_REMOVE;
+        });
+        lastOutput = await new Promise((resolve, reject) => {
+            process.communicate_utf8_async(null, cancellable, (_process, result) => {
+                try {
+                    resolve(process.communicate_utf8_finish(result)[1]);
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+        remember(lastOutput);
+    } catch (e) {
+        console.warn(`Twoka Desktop Panel: Claude script failed: ${e.message}`);
+        lastOutput = cancellable.is_cancelled() ? 'script timed out' : 'script failed';
+    } finally {
+        if (timer)
+            GLib.source_remove(timer);
+    }
+}
+
 /** The texts of the Claude plate. Runs the usage script in the background. */
 export const ClaudeStats = GObject.registerClass({
     Signals: {'changed': {}},
@@ -48,6 +83,8 @@ class ClaudeStats extends St.BoxLayout {
 
         this._show();
         this._schedule();
+        if (running) // since before the screen was locked
+            this._run().catch(logError);
     }
 
     /** Width of the 5 hour part, or null when there is only a message. */
@@ -90,32 +127,10 @@ class ClaudeStats extends St.BoxLayout {
     }
 
     async _run() {
-        lastRun = now();
-        if (running)
-            return;
-
-        running = true;
-        try {
-            const script = this._settings.get_string('claude-script').replace(/^~(?=\/)/, GLib.get_home_dir());
-            const process = Gio.Subprocess.new([script],
-                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
-            lastOutput = await new Promise((resolve, reject) => {
-                process.communicate_utf8_async(null, null, (_process, result) => {
-                    try {
-                        resolve(process.communicate_utf8_finish(result)[1]);
-                    } catch (e) {
-                        reject(e);
-                    }
-                });
-            });
-            remember(lastOutput);
-        } catch (e) {
-            console.warn(`Twoka Desktop Panel: Claude script failed: ${e.message}`);
-            lastOutput = 'script failed';
-        } finally {
-            running = false;
-        }
-
+        running ??= runScript(this._settings.get_string('claude-script')).finally(() => {
+            running = null;
+        });
+        await running;
         if (!this._destroyed) {
             this._show();
             this.emit('changed');

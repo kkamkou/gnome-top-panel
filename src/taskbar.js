@@ -35,7 +35,9 @@ function createIcon(app, iconsDir) {
 }
 
 /** An open window, or a closed pinned app when `window` is null. */
-export const TaskButton = GObject.registerClass(
+export const TaskButton = GObject.registerClass({
+    Signals: {'menu-toggled': {}},
+},
 class TaskButton extends St.Button {
     constructor(app, window, iconsDir) {
         super({
@@ -79,6 +81,14 @@ class TaskButton extends St.Button {
         return this.window?.appears_focused ?? false;
     }
 
+    get attention() {
+        return !!this.window && (this.window.demands_attention || this.window.urgent);
+    }
+
+    get menuOpen() {
+        return this._menu?.isOpen ?? false;
+    }
+
     get nameWidth() {
         return Math.min(Math.ceil(this._name.clutter_text.get_preferred_width(-1)[1]), NAME_MAX);
     }
@@ -91,7 +101,7 @@ class TaskButton extends St.Button {
         const states = {
             focused: this.focused,
             minimized: window.minimized,
-            attention: window.demands_attention || window.urgent,
+            attention: this.attention,
         };
         for (const [name, on] of Object.entries(states)) {
             if (on)
@@ -134,6 +144,8 @@ class TaskButton extends St.Button {
             this._menu.setApp(this.app);
             if (this.window)
                 this._menu.addAction('Close Window', () => this.window.delete(global.get_current_time()));
+            this._menu.box.add_style_class_name('twoka-popup twoka-menu');
+            this._menu.connect('open-state-changed', () => this.emit('menu-toggled'));
             this._menu.actor.hide();
             Main.uiGroup.add_child(this._menu.actor);
             Main.panel.menuManager.addMenu(this._menu);

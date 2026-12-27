@@ -11,6 +11,8 @@ export const isInstalled = () => lookup() !== null;
 /** Opens a tab in the Ghostty window used last and shows it, or starts Ghostty. */
 export function openTab() {
     const app = lookup();
+    if (!app)
+        return;
     const [window] = app.get_windows(); // this workspace first, then the last used one
     const path = window?.get_gtk_window_object_path();
     if (!path) {

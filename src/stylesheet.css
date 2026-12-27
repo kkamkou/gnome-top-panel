@@ -20,9 +20,11 @@
 /* icon half 34 px, then the name with 12 px on both sides */
 #panel.twoka .twoka-icon { width: 24px; height: 24px; margin: 2px 5px 4px 5px; color: #ffffff; }
 #panel.twoka .twoka-name { margin: 0 12px 2px 12px; }
-#panel.twoka .twoka-attention .twoka-name { color: #ff8429; }
 #panel.twoka .twoka-minimized .twoka-name { color: #a09a93; }
 #panel.twoka .twoka-minimized .twoka-icon { color: #c9b8ab; }
+#panel.twoka .twoka-attention .twoka-name { color: #ff8429; }
+#panel.twoka .twoka-attention .twoka-icon { color: #1a0c02; }
+#panel.twoka .twoka-focused .twoka-icon { color: #ffffff; }
 #panel.twoka .twoka-focused .twoka-name { color: #1a0c02; font-weight: 700; }
 #panel.twoka .twoka-closed .twoka-icon { margin: 2px 4px 4px 4px; color: #a8a29b; }
 
@@ -58,7 +60,7 @@
 #panel.twoka .panel-button .panel-status-indicators-box { spacing: 16px; }
 #panel.twoka .panel-button .system-status-icon { icon-size: 16px; margin: 0; padding: 0; }
 
-/* The popups below the bar. The Claude one is a menu of the shell, so it needs the second class. */
+/* The popups below the bar. The menus are the shell's, so they need the second class. */
 .twoka-popup,
 .popup-menu-content.twoka-popup {
   background-color: #211f1e;
@@ -77,5 +79,13 @@
 .twoka-popup .twoka-chart { margin: 8px 0; }
 .twoka-popup .twoka-even { color: #a09a93; font-size: 10px; margin: 0 6px 20px 0; }
 .twoka-popup .twoka-process { spacing: 12px; margin-top: 4px; }
-.twoka-popup .twoka-process-name { width: 116px; }
+.twoka-popup .twoka-process-name { width: 120px; } /* 15 characters, the longest name the kernel keeps */
 .twoka-popup .twoka-process-share { font-weight: 700; width: 48px; text-align: right; }
+
+.popup-menu-content.twoka-menu { padding: 5px; }
+.twoka-menu .popup-menu-item { border-radius: 3px; color: #f1efec; padding: 6px 10px; }
+.twoka-menu .popup-menu-item:focus,
+.twoka-menu .popup-menu-item:hover,
+.twoka-menu .popup-menu-item:active { background-color: #ff8429; color: #1a0c02; }
+.twoka-menu .popup-separator-menu-item { padding: 3px 10px; }
+.twoka-menu .popup-separator-menu-item .popup-separator-menu-item-separator { background-color: #4a4541; }

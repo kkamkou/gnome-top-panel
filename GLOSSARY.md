@@ -23,6 +23,10 @@ _Avoid_: Active button
 The orange line along the bottom of the **Bar**.
 _Avoid_: Border, underline
 
+**Seam**:
+The thin cut between two parts of a **Plate** that have the same colour, such as two workspaces.
+_Avoid_: Divider, separator
+
 **Pinned app**:
 An app the user keeps on the **Bar** permanently. The same list as the dash.
 _Avoid_: Favourite, launcher

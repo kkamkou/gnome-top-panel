@@ -5,6 +5,7 @@ export const NAME_MAX = 216; // 24 characters
 export const NAME_MIN = 45; // 5 characters
 
 export const SESSION_MINUTES = 5 * 60;
+const MESSAGE_MAX = 24; // characters, so that an error leaves room for the windows
 const FORECAST_MINUTES = 15; // before that, one long answer decides the pace
 
 /**
@@ -30,7 +31,7 @@ export function fitNames(names, focused, available, padding) {
     }
 
     const room = available - padding;
-    return full.map((w, i) => i === focused && room >= NAME_MIN ? Math.min(w, room) : null);
+    return full.map((w, i) => i === focused && room >= Math.min(w, NAME_MIN) ? Math.min(w, room) : null);
 }
 
 /**
@@ -72,7 +73,8 @@ export function parseClaude(output) {
         };
     }
 
-    const parts = line.replace(/^(Claude|statusline): /, '').split(' | ').slice(0, 2);
+    const parts = line.replace(/^(Claude|statusline): /, '').split(' | ').slice(0, 2)
+        .map(text => text.length > MESSAGE_MAX ? `${text.slice(0, MESSAGE_MAX - 1).trimEnd()}…` : text);
     return {parts: parts[0] ? parts : ['no data']};
 }
 

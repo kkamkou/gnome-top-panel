@@ -8,6 +8,7 @@ import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import {formatTime} from 'resource:///org/gnome/shell/misc/dateUtils.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ClaudeStats} from './claude.js';
@@ -54,6 +55,8 @@ class Bar extends St.Widget {
     constructor(extension) {
         super({name: 'twokaBar'});
 
+        this._windowPlates = [];
+        this._closedPlates = [];
         this._canvas = new St.DrawingArea();
         this._canvas.connect('repaint', () => this._draw());
         this.add_child(this._canvas);
@@ -64,13 +67,17 @@ class Bar extends St.Widget {
         this._buildPlus();
         this._buildStats();
         this._buildClock();
-        this._buildClaude(extension.getSettings(), iconsDir); // its menu needs the clock's format
+        this._buildClaude(extension.getSettings(), iconsDir);
         this._tray = new Tray(this);
 
         Main.layoutManager.connectObject('monitors-changed', () => this.queue_relayout(), this);
+        Shell.AppSystem.get_default().connectObject('installed-changed', () => {
+            this._plus.visible = Ghostty.isInstalled();
+        }, this);
         Main.panel.connectObject('scroll-event',
             (_panel, event) => Main.wm.handleWorkspaceScroll(event), this);
         this.connect('destroy', () => {
+            this._clock = null; // menus and buttons that go now must not draw any more
             this._taskbar.destroy();
             this._cpuPopup.destroy();
             this._stats.destroy();
@@ -96,10 +103,26 @@ class Bar extends St.Widget {
         dateMenu.disconnectObject(this);
         dateMenu.menu.disconnectObject(this);
         dateMenu._indicator.disconnectObject(this);
-        dateMenu.connectObject('notify::hover', () => this._canvas.queue_repaint(), this);
-        dateMenu.menu.connectObject('open-state-changed', () => this._canvas.queue_repaint(), this);
-        dateMenu._indicator.connectObject('notify::visible', () => this._canvas.queue_repaint(), this);
+        dateMenu.connectObject(
+            'notify::hover', () => this._repaint(),
+            'key-focus-in', () => this._repaint(),
+            'key-focus-out', () => this._repaint(),
+            this);
+        dateMenu.menu.connectObject('open-state-changed', () => this._repaint(), this);
+        dateMenu._indicator.connectObject('notify::visible', () => this._repaint(), this);
         this.insert_child_above(dateMenu.container, this._canvas);
+    }
+
+    // Draws at once, so everything on the plates must still exist
+    _repaint() {
+        if (this._clock)
+            this._canvas.queue_repaint();
+    }
+
+    /** Repaints when the plate of `actor` lights up or goes dark again. */
+    _watch(actor) {
+        for (const signal of ['notify::hover', 'key-focus-in', 'key-focus-out'])
+            actor.connect(signal, () => this._repaint());
     }
 
     _buildWorkspaces() {
@@ -140,7 +163,7 @@ class Bar extends St.Widget {
             else
                 workspace.activate(global.get_current_time());
         });
-        button.connect('notify::hover', () => this._canvas.queue_repaint());
+        this._watch(button);
         this.add_child(button);
         return button;
     }
@@ -148,7 +171,13 @@ class Bar extends St.Widget {
     _buildTaskbar(iconsDir) {
         this._taskbar = new Taskbar(iconsDir);
         this._taskbar.connect('button-added', (_taskbar, button) => {
-            button.connect('notify::hover', () => this._canvas.queue_repaint());
+            this._watch(button);
+            button.connect('menu-toggled', () => this._repaint());
+            button.connect('destroy', () => {
+                const others = plate => plate.button !== button;
+                this._windowPlates = this._windowPlates.filter(others);
+                this._closedPlates = this._closedPlates.filter(others);
+            });
             this.add_child(button);
         });
         this._taskbar.connect('changed', () => this.queue_relayout());
@@ -162,7 +191,7 @@ class Bar extends St.Widget {
             accessible_name: 'New Ghostty tab',
         });
         this._plus.connect('clicked', () => Ghostty.openTab());
-        this._plus.connect('notify::hover', () => this._canvas.queue_repaint());
+        this._watch(this._plus);
         this.add_child(this._plus);
     }
 
@@ -173,7 +202,7 @@ class Bar extends St.Widget {
         [this._cpu, this._received, this._sent].forEach(label => this.add_child(label));
 
         this._cpuButton = new St.Widget({reactive: true, track_hover: true, accessible_name: 'CPU'});
-        this._cpuButton.connect('notify::hover', () => this._canvas.queue_repaint());
+        this._watch(this._cpuButton);
         const doubleClick = new Clutter.ClickGesture({
             n_clicks_required: 2,
             required_button: Clutter.BUTTON_PRIMARY,
@@ -191,7 +220,7 @@ class Bar extends St.Widget {
             this._cpu.text = `${Math.round(this._stats.cpu.at(-1) * 100)}%`;
             this._received.text = formatRate(this._stats.received.at(-1));
             this._sent.text = formatRate(this._stats.sent.at(-1));
-            this._canvas.queue_repaint();
+            this._repaint();
         };
         this._stats.connect('changed', update);
         update();
@@ -205,19 +234,18 @@ class Bar extends St.Widget {
             icon_size: LOGO,
         });
         this._claude = new ClaudeStats(settings);
-        this._claudeButton = new St.Widget({can_focus: true, track_hover: true, accessible_name: 'Claude usage'});
-        this._claudeButton.connect('notify::hover', () => this._canvas.queue_repaint());
+        this._claudeButton = new St.Button({can_focus: true, track_hover: true, accessible_name: 'Claude usage'});
+        this._watch(this._claudeButton);
         for (const actor of [this._claudeIcon, this._claudeButton]) {
             this._claude.bind_property('visible', actor, 'visible', GObject.BindingFlags.SYNC_CREATE);
             this.add_child(actor);
         }
         this.add_child(this._claude);
 
-        const menu = new ClaudeMenu(this._claudeButton, this._claude,
-            time => this._formatTime(GLib.DateTime.new_from_unix_local(time)));
-        const click = new Clutter.ClickGesture({required_button: Clutter.BUTTON_PRIMARY});
-        click.connect('recognize', () => menu.toggle());
-        this._claudeButton.add_action(click);
+        this._claudeMenu = new ClaudeMenu(this._claudeButton, this._claude,
+            time => clockTime(GLib.DateTime.new_from_unix_local(time)));
+        this._claudeMenu.connect('open-state-changed', () => this._repaint());
+        this._claudeButton.connect('clicked', () => this._claudeMenu.toggle());
     }
 
     _buildClock() {
@@ -236,12 +264,7 @@ class Bar extends St.Widget {
         // the weekday follows the language of the desktop, not the date format
         this._weekday.text = new Date().toLocaleDateString(undefined, {weekday: 'short'});
         this._date.text = now.format('%d.%m.%Y');
-        this._time.text = this._formatTime(now);
-    }
-
-    _formatTime(dateTime) {
-        const twelveHours = this._wallClock.clock.match(/[ap]\.?m/i);
-        return dateTime.format(twelveHours ? '%-I:%M %p' : '%H:%M');
+        this._time.text = clockTime(now);
     }
 
     vfunc_get_preferred_width() {
@@ -259,7 +282,7 @@ class Bar extends St.Widget {
 
         const end = this._layoutRight(width);
         this._layoutLeft(end);
-        this._canvas.queue_repaint();
+        this._repaint();
     }
 
     _layoutRight(width) {
@@ -381,7 +404,7 @@ class Bar extends St.Widget {
 
     _draw() {
         const cr = this._canvas.get_context();
-        if (this._clock) {
+        if (this._clock) { // null until the first layout
             this._drawWorkspaces(cr);
             this._windowPlates.forEach(plate => this._drawWindow(cr, plate));
             if (this._plusPlate)
@@ -389,7 +412,7 @@ class Bar extends St.Widget {
             this._closedPlates.forEach(({button, left, right}) => {
                 const round = {roundLeft: true, roundRight: true};
                 Shapes.plate(cr, left, right, Color.PLATE_CLOSED, round);
-                if (button.hover)
+                if (isLit(button, button.menuOpen))
                     Shapes.plate(cr, left, right, Color.WHITE, {...round, ...HOVER});
             });
             this._drawStats(cr);
@@ -408,8 +431,10 @@ class Bar extends St.Widget {
             const left = EDGE_LEFT + i * WORKSPACE;
             const round = {roundLeft: i === 0, roundRight: i === this._workspaces.length - 1};
             Shapes.plate(cr, left, left + WORKSPACE, button.checked ? Color.ACCENT : Color.PLATE, round);
-            if (button.hover)
+            if (isLit(button))
                 Shapes.plate(cr, left, left + WORKSPACE, Color.WHITE, {...round, ...HOVER});
+            if (i > 0 && !button.checked && !this._workspaces[i - 1].checked)
+                Shapes.seam(cr, left);
         });
     }
 
@@ -421,16 +446,18 @@ class Bar extends St.Widget {
                 Shapes.tab(cr, middle, right, Color.ACCENT);
                 Shapes.tabShadow(cr, middle);
             }
-            if (button.hover)
+            if (isLit(button, button.menuOpen))
                 Shapes.tab(cr, left, right, Color.WHITE, {footLeft: true, ...HOVER});
             return;
         }
 
-        const icon = button.window.minimized ? Color.ICON_MINIMIZED : Color.ICON;
+        let icon = button.window.minimized ? Color.ICON_MINIMIZED : Color.ICON;
+        if (button.attention)
+            icon = Color.ACCENT;
         Shapes.plate(cr, left, middle, icon, {roundLeft: true, roundRight: !named});
         if (named)
             Shapes.plate(cr, middle, right, Color.PLATE, {roundRight: true});
-        if (button.hover)
+        if (isLit(button, button.menuOpen))
             Shapes.plate(cr, left, right, Color.WHITE, {roundLeft: true, roundRight: true, ...HOVER});
     }
 
@@ -445,7 +472,7 @@ class Bar extends St.Widget {
         const middle = text + sessionWidth + PADDING - SLANT;
         Shapes.plate(cr, left, middle, Color.PLATE, {roundLeft: true});
         Shapes.plate(cr, middle, right, Color.PLATE_LIGHT, {roundRight: true});
-        if (this._claudeButton.hover)
+        if (isLit(this._claudeButton, this._claudeMenu.isOpen))
             Shapes.plate(cr, left, right, Color.WHITE, {roundLeft: true, roundRight: true, ...HOVER});
         if (timeLeft !== null)
             Shapes.gauge(cr, text, sessionWidth, timeLeft);
@@ -455,7 +482,7 @@ class Bar extends St.Widget {
         const {left, right} = this._plusPlate;
         const round = {roundLeft: true, roundRight: true};
         Shapes.plate(cr, left, right, Color.PLATE, round);
-        if (this._plus.hover)
+        if (isLit(this._plus))
             Shapes.plate(cr, left, right, Color.WHITE, {...round, ...HOVER});
         Shapes.plus(cr, (left + right) / 2 + SLANT);
     }
@@ -481,12 +508,17 @@ class Bar extends St.Widget {
         const {date, time, right} = this._clock;
         Shapes.plate(cr, date, time, Color.PLATE, {roundLeft: true});
         Shapes.plate(cr, time, right, Color.ICON, {roundRight: true});
-        if (this._dateMenu?.hover || this._dateMenu?.menu.isOpen)
+        if (this._dateMenu && isLit(this._dateMenu, this._dateMenu.menu.isOpen))
             Shapes.plate(cr, date, right, Color.WHITE, {roundLeft: true, roundRight: true, ...HOVER});
         if (this._dateMenu?._indicator.visible)
             Shapes.dot(cr, date + 8);
     }
 });
+
+const isLit = (actor, menuOpen = false) => actor.hover || actor.has_key_focus() || menuOpen;
+
+// The shell pads one-digit hours with a space
+const clockTime = dateTime => formatTime(dateTime, {timeOnly: true}).trim();
 
 const natural = actor => Math.ceil(actor.get_preferred_width(-1)[1]);
 
