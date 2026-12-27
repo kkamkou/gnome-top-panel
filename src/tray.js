@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import Clutter from 'gi://Clutter';
-import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
@@ -17,22 +16,35 @@ function moveTo(container, parent) {
     container.visible = visible;
 }
 
+// The stock label says "en"
+function upperCase(label) {
+    label.text = label.text.toUpperCase();
+}
+
 /**
  * Takes the indicators out of the stock panel boxes, including those other
  * extensions add later, and puts them back on release().
  */
-export const Tray = GObject.registerClass(
-class Tray extends St.BoxLayout {
+export class Tray {
     constructor(bar) {
-        super({style_class: 'twoka-tray', reactive: true});
+        this.indicators = new St.BoxLayout(); // of other extensions
+        this.language = new St.BoxLayout({style_class: 'twoka-language'});
+        this.system = new St.BoxLayout({reactive: true});
+        this._groups = [this.indicators, this.language, this.system];
+        this._groups.forEach(group => bar.add_child(group));
 
         this._bar = bar;
         this._origins = new Map();
         this._boxes = [Main.panel._leftBox, Main.panel._centerBox, Main.panel._rightBox];
 
         this._boxes.forEach(box => box.connectObject('child-added', () => this._queueAdopt(), this));
-        this.connect('captured-event', (_tray, event) => this._onCapturedEvent(event));
-        this.connect('destroy', () => this._cancelAdopt());
+        this.system.connect('captured-event', (_system, event) => this._onCapturedEvent(event));
+
+        const {keyboard, quickSettings} = Main.panel.statusArea;
+        // the shell adds the icons of the quick settings later, and new labels with each layout
+        quickSettings?._indicators.connectObject('child-added', () => this._queueAdopt(), this);
+        keyboard?._container.connectObject('child-added', (_container, label) => upperCase(label), this);
+        keyboard?._container.get_children().forEach(upperCase);
         this.adopt();
     }
 
@@ -60,15 +72,24 @@ class Tray extends St.BoxLayout {
                     continue;
                 }
 
-                moveTo(container, this);
-                if (!stock.includes(container))
+                if (container === statusArea.keyboard?.container) {
+                    moveTo(container, this.language);
+                } else if (stock.includes(container)) {
+                    moveTo(container, this.system);
+                } else {
+                    moveTo(container, this.indicators);
                     container.add_effect_with_name(FLAT_EFFECT, new Clutter.DesaturateEffect());
+                }
             }
         }
 
-        // other extensions' indicators first, then the stock ones in their usual order
-        stock.filter(container => container.get_parent() === this)
-            .forEach(container => this.set_child_above_sibling(container, null));
+        // the usual order, whatever order they came in
+        stock.filter(container => container.get_parent() === this.system)
+            .forEach(container => this.system.set_child_above_sibling(container, null));
+
+        // the power mode stays in the quick settings, only its icon goes
+        const powerProfiles = statusArea.quickSettings?._powerProfiles;
+        powerProfiles?.get_parent()?.remove_child(powerProfiles);
     }
 
     /** Put everything back where it came from. */
@@ -76,14 +97,26 @@ class Tray extends St.BoxLayout {
         this._cancelAdopt();
         this._boxes.forEach(box => box.disconnectObject(this));
 
-        // the tray's order, then those that were not in the tray
-        const containers = new Set([...this.get_children(), ...this._origins.keys()]);
+        // the bar's order, then those that were not on the bar
+        const containers = new Set([
+            ...this._groups.flatMap(group => group.get_children()),
+            ...this._origins.keys(),
+        ]);
         for (const container of containers) {
             container.disconnectObject(this);
             container.remove_effect_by_name(FLAT_EFFECT);
             moveTo(container, this._origins.get(container));
         }
         this._origins.clear();
+
+        const {keyboard, quickSettings} = Main.panel.statusArea;
+        quickSettings?._indicators.disconnectObject(this);
+        if (quickSettings?._powerProfiles) {
+            moveTo(quickSettings._powerProfiles, quickSettings._indicators);
+            quickSettings._indicators.set_child_below_sibling(quickSettings._powerProfiles, quickSettings._system);
+        }
+        keyboard?._container.disconnectObject(this);
+        keyboard?._keymapChanged(); // writes its labels again
     }
 
     // An indicator can't change parent while it is still being added
@@ -122,4 +155,4 @@ class Tray extends St.BoxLayout {
             stream?.change_is_muted(!stream.is_muted);
         return Clutter.EVENT_STOP;
     }
-});
+}

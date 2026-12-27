@@ -26,13 +26,12 @@
 #panel.twoka .twoka-focused .twoka-name { color: #1a0c02; font-weight: 700; }
 #panel.twoka .twoka-closed .twoka-icon { margin: 2px 4px 4px 4px; color: #a8a29b; }
 
-#panel.twoka .twoka-claude-icon { color: #ffffff; }
+#panel.twoka .twoka-claude-icon { color: #a09a93; }
 #panel.twoka .twoka-value { margin-left: 9px; }
 #panel.twoka .twoka-group { margin-left: 16px; }
-#panel.twoka .twoka-week { margin-left: 18px; }
+#panel.twoka .twoka-week { margin-left: 24px; }
 
 /* 16 px icons with 16 px between them, also across indicators */
-#panel.twoka .twoka-tray { padding: 0 8px; }
 #panel.twoka .panel-button,
 #panel.twoka .panel-button:hover,
 #panel.twoka .panel-button:focus,
@@ -52,5 +51,9 @@
 #panel.twoka .panel-button:active { color: #ff8429; }
 #panel.twoka .panel-button.screen-recording-indicator,
 #panel.twoka .panel-button.screen-sharing-indicator { color: #ff8429; }
+#panel.twoka .twoka-language .panel-button { color: #ff8429; font-weight: 700; }
+#panel.twoka .twoka-language .panel-button:hover,
+#panel.twoka .twoka-language .panel-button:focus,
+#panel.twoka .twoka-language .panel-button:active { color: #ffffff; font-weight: 700; }
 #panel.twoka .panel-button .panel-status-indicators-box { spacing: 16px; }
 #panel.twoka .panel-button .system-status-icon { icon-size: 16px; margin: 0; padding: 0; }

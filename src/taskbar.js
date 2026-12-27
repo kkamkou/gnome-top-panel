@@ -211,8 +211,8 @@ export class Taskbar extends EventEmitter {
             .filter(({window, app}) => app && !window.skip_taskbar)
             .sort((a, b) => a.window.get_stable_sequence() - b.window.get_stable_sequence());
 
-        // pinned apps in their order, then the others by their oldest window
-        const apps = [...new Set([...pinned, ...entries.map(({app}) => app)])];
+        // apps by their oldest window, so that a newly started one appears on the right
+        const apps = [...new Set(entries.map(({app}) => app))];
         entries.sort((a, b) => apps.indexOf(a.app) - apps.indexOf(b.app));
 
         const open = new Set(entries.map(({app}) => app));

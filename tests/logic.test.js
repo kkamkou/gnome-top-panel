@@ -1,6 +1,6 @@
 import System from 'system';
 
-import {fitNames, parseClaude, shortTitle} from '../src/logic.js';
+import {fitNames, formatRate, parseClaude, parseCpu, parseTraffic, shortTitle} from '../src/logic.js';
 
 let failed = 0;
 function check(what, actual, expected) {
@@ -35,6 +35,20 @@ check('tokens', parseClaude('128k tok | $3.47'), {parts: ['128k tok', '$3.47']})
 check('error', parseClaude('Claude: token expired'), {parts: ['token expired']});
 check('jq missing', parseClaude('statusline: jq not installed'), {parts: ['jq not installed']});
 check('empty', [parseClaude(''), parseClaude(null)], [{parts: ['no data']}, {parts: ['no data']}]);
+
+check('cpu', parseCpu('cpu  100 10 50 800 40 5 5 0 30 0\ncpu0 1 1 1 1 1 1 1 1 1 1\n'), {busy: 170, total: 1010});
+
+const dev = `Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:     500       1    0    0    0     0          0         0      500       1    0    0    0     0       0          0
+enp6s0:    1000       1    0    0    0     0          0         0      200       1    0    0    0     0       0          0
+wlp7s0:30 1 0 0 0 0 0 0 4 1 0 0 0 0 0 0
+`;
+check('traffic', parseTraffic(dev, name => name !== 'lo'), {received: 1030, sent: 204});
+check('traffic, no device', parseTraffic(dev, () => false), {received: 0, sent: 0});
+
+check('rates', [0, 499, 84e3, 999.4e3, 999.6e3, 1.24e6, 9.96e6, 120e6, 1.25e9].map(formatRate),
+    ['0K', '0K', '84K', '999K', '1.0M', '1.2M', '10M', '120M', '1.3G']);
 
 if (failed)
     System.exit(1);

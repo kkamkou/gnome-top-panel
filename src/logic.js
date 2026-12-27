@@ -74,3 +74,46 @@ export function parseClaude(output) {
     const parts = line.replace(/^(Claude|statusline): /, '').split(' | ').slice(0, 2);
     return {parts: parts[0] ? parts : ['no data']};
 }
+
+/**
+ * @param {string} stat - content of /proc/stat
+ * @returns {{busy: number, total: number}} time all cores spent since boot
+ */
+export function parseCpu(stat) {
+    // user nice system idle iowait irq softirq steal; guest time is already part of user
+    const times = stat.split('\n')[0].trim().split(/\s+/).slice(1, 9).map(Number);
+    const total = times.reduce((sum, time) => sum + time, 0);
+    return {busy: total - times[3] - times[4], total};
+}
+
+/**
+ * @param {string} dev - content of /proc/net/dev
+ * @param {(name: string) => boolean} counts - whether to count this device
+ * @returns {{received: number, sent: number}} bytes
+ */
+export function parseTraffic(dev, counts) {
+    const sum = {received: 0, sent: 0};
+    for (const line of dev.trim().split('\n').slice(2)) {
+        const [name, fields] = line.split(/:(?=[^:]*$)/);
+        if (!counts(name.trim()))
+            continue;
+        const numbers = fields.trim().split(/\s+/).map(Number);
+        sum.received += numbers[0];
+        sum.sent += numbers[8];
+    }
+    return sum;
+}
+
+/**
+ * @param {number} rate - bytes per second
+ * @returns {string} at most 4 characters, such as 84K or 1.2M
+ */
+export function formatRate(rate) {
+    const units = ['K', 'M', 'G'];
+    let value = rate / 1000;
+    while (Math.round(value) >= 1000 && units.length > 1) {
+        value /= 1000;
+        units.shift();
+    }
+    return `${units[0] !== 'K' && value < 9.95 ? value.toFixed(1) : Math.round(value)}${units[0]}`;
+}

@@ -31,9 +31,25 @@ _Avoid_: Favourite, launcher
 A **Pinned app** without a window on the current workspace. It may have windows on another one.
 _Avoid_: Stopped app
 
+**Plus**:
+The **Plate** that opens a new Ghostty tab.
+_Avoid_: New button, launcher
+
 **Tray**:
-The **Plate** with the system icons and the indicators of other extensions.
-_Avoid_: Status area, system menu
+The **Plate** with the indicators of other extensions.
+_Avoid_: Status area
+
+**Language plate**:
+The **Plate** with the current keyboard layout. Hidden when there is only one.
+_Avoid_: Input source, keyboard indicator
+
+**System plate**:
+The **Plate** with GNOME's own icons, such as network, volume and power off.
+_Avoid_: Tray, system menu
+
+**Graph**:
+The bars in the CPU and traffic **Plates**, one per 2 second sample.
+_Avoid_: Sparkline, chart
 
 **Claude plate**:
 The **Plate** with the Claude usage: share used of the 5 hours and the 7 days, and the time to the 5 hour reset.

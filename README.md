@@ -3,8 +3,9 @@
 A GNOME Shell extension: a 30 px bar at the top of the screen that is the panel
 and the taskbar in one. Made for Fedora, GNOME Shell 51.
 
-Left to right: workspaces, open windows, closed pinned apps, Claude usage,
-system tray, clock.
+Left to right: workspaces, open windows, a plus for a new Ghostty tab, closed
+pinned apps, CPU load, network traffic, Claude usage, tray, language, system
+icons, clock.
 
 ## Install
 
@@ -26,8 +27,11 @@ Don't enable it together with Dash to Panel. Both take over the panel.
 | Window | Shift + click | minimise |
 | Window | middle click, Ctrl + click | new window |
 | Window, pinned app | right click | app menu |
+| Plus | click | new tab in the Ghostty window used last, or start Ghostty |
 | Closed pinned app | click | new window here; apps that only have one window show that one |
-| Tray | click | Quick Settings, or the indicator's own menu |
+| CPU | double click | System Monitor |
+| Tray, language | click | the indicator's own menu |
+| System icons | click | Quick Settings |
 | Volume | scroll, middle click | change the volume, mute |
 | Clock | click | calendar and notifications; an orange dot means unread ones |
 | Anywhere else | scroll | switch workspace |
@@ -36,9 +40,23 @@ Don't enable it together with Dash to Panel. Both take over the panel.
 When names no longer fit, they shorten first, then unfocused windows shrink to
 their icon.
 
+Windows are in the order their apps were opened, so a new app appears on the
+right. The plus is hidden when Ghostty is not installed. The power mode has no
+icon on the bar; it is still in the Quick Settings.
+
+## CPU and traffic
+
+Both are read every 2 seconds, and the graphs show the last 40. CPU is the
+average of all cores. Traffic is in bytes per second, in and then out, and only
+counts real network devices, so nothing passes twice through bridges or VPNs.
+
+A CPU graph is full at 50 % and a traffic graph at 100 kB/s, or at the highest
+value it shows if that is more.
+
 ## Claude usage
 
-The plate shows the output of a script, by default
+The plate shows the time until the 5 hours reset and the share of them used, then
+the share used of the 7 days. The numbers come from a script, by default
 `~/.programs/scripts/claude-quota.sh`. It runs in the background every 2 minutes
 and never more often, because the usage API is rate limited. The script and the
 interval are in the settings. An empty script hides the plate.

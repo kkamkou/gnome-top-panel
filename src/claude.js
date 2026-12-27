@@ -33,13 +33,14 @@ class ClaudeStats extends St.BoxLayout {
         this._schedule();
     }
 
-    /** Share of the 5 hours that is left, or null when unknown. */
-    get timeLeft() {
-        return this._session ? this._timeLeft : null;
+    /** Width of the 5 hour part, or null when there is only a message. */
+    get sessionWidth() {
+        return this._session?.width ?? null;
     }
 
-    get gaugeWidth() {
-        return this._session?.width ?? 0;
+    /** Share of the 5 hours that is left, or null when unknown. */
+    get timeLeft() {
+        return this._timeLeft;
     }
 
     _cancelTimer() {
@@ -96,6 +97,7 @@ class ClaudeStats extends St.BoxLayout {
     _show() {
         this.destroy_all_children();
         this._session = null;
+        this._timeLeft = null;
 
         const {usage, parts} = lastOutput === null ? {parts: ['…']} : parseClaude(lastOutput);
         if (!usage) {
@@ -103,17 +105,14 @@ class ClaudeStats extends St.BoxLayout {
             return;
         }
 
-        const session = new St.BoxLayout();
-        session.add_child(label('5h', 'twoka-dim'));
-        session.add_child(label(usage.session, 'twoka-strong twoka-value'));
-        if (usage.reset) {
-            session.add_child(label('reset', 'twoka-dim twoka-group'));
-            session.add_child(label(usage.reset, 'twoka-strong twoka-value'));
-            this._session = session;
+        // the time to the reset names the 5 hours
+        this._session = new St.BoxLayout();
+        this._session.add_child(label(usage.reset ?? '5h', 'twoka-dim'));
+        this._session.add_child(label(usage.session, 'twoka-strong twoka-value'));
+        if (usage.reset)
             this._timeLeft = usage.timeLeft;
-        }
-        this.add_child(session);
+        this.add_child(this._session);
         this.add_child(label('7d', 'twoka-dim twoka-week'));
-        this.add_child(label(usage.week, 'twoka-value'));
+        this.add_child(label(usage.week, 'twoka-strong twoka-value'));
     }
 });

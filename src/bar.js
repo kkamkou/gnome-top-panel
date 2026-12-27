@@ -5,14 +5,17 @@ import GLib from 'gi://GLib';
 import GnomeDesktop from 'gi://GnomeDesktop';
 import GObject from 'gi://GObject';
 import Mtk from 'gi://Mtk';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ClaudeStats} from './claude.js';
-import {fitNames} from './logic.js';
+import * as Ghostty from './ghostty.js';
+import {fitNames, formatRate} from './logic.js';
 import * as Shapes from './shapes.js';
 import {Color, HEIGHT, SLANT} from './shapes.js';
+import {SAMPLES, SystemStats} from './stats.js';
 import {Taskbar} from './taskbar.js';
 import {Tray} from './tray.js';
 
@@ -25,7 +28,19 @@ const GAP_FOCUSED = 12;
 const WORKSPACE = 30;
 const CLOSED = 32;
 const CLOSED_GAP = 2;
+const PLUS = 32;
+const PLUS_GAP = 14;
 const SECTION = 16;
+const TRAY_PADDING = 4; // each indicator has 8 px of its own
+const LOGO = 20;
+const LOGO_GAP = 6;
+const GRAPH = SAMPLES * Shapes.BAR;
+const ARROW = 23; // an arrow with the space around it
+const VALUE = 36; // 4 characters, so that nothing moves when a value changes
+
+// values that fill the graphs, so that an idle machine shows low bars
+const FULL_CPU = 0.5;
+const FULL_TRAFFIC = 100e3;
 
 const HOVER = {alpha: 0.08};
 
@@ -45,15 +60,19 @@ class Bar extends St.Widget {
         const iconsDir = extension.dir.get_child('icons');
         this._buildWorkspaces();
         this._buildTaskbar(iconsDir);
+        this._buildPlus();
+        this._buildStats();
         this._buildClaude(extension.getSettings(), iconsDir);
         this._buildClock();
         this._tray = new Tray(this);
-        this.add_child(this._tray);
 
         Main.layoutManager.connectObject('monitors-changed', () => this.queue_relayout(), this);
         Main.panel.connectObject('scroll-event',
             (_panel, event) => Main.wm.handleWorkspaceScroll(event), this);
-        this.connect('destroy', () => this._taskbar.destroy());
+        this.connect('destroy', () => {
+            this._taskbar.destroy();
+            this._stats.destroy();
+        });
     }
 
     /** Must run before destroy(), which would take the indicators along. */
@@ -133,11 +152,53 @@ class Bar extends St.Widget {
         this._taskbar.connect('changed', () => this.queue_relayout());
     }
 
+    _buildPlus() {
+        this._plus = new St.Button({
+            can_focus: true,
+            track_hover: true,
+            visible: Ghostty.isInstalled(),
+            accessible_name: 'New Ghostty tab',
+        });
+        this._plus.connect('clicked', () => Ghostty.openTab());
+        this._plus.connect('notify::hover', () => this._canvas.queue_repaint());
+        this.add_child(this._plus);
+    }
+
+    _buildStats() {
+        this._cpu = new St.Label({style_class: 'twoka-strong'});
+        this._received = new St.Label({style_class: 'twoka-strong'});
+        this._sent = new St.Label();
+        [this._cpu, this._received, this._sent].forEach(label => this.add_child(label));
+
+        this._cpuButton = new St.Widget({reactive: true, track_hover: true, accessible_name: 'CPU'});
+        this._cpuButton.connect('notify::hover', () => this._canvas.queue_repaint());
+        const doubleClick = new Clutter.ClickGesture({
+            n_clicks_required: 2,
+            required_button: Clutter.BUTTON_PRIMARY,
+        });
+        doubleClick.connect('recognize', () => {
+            Shell.AppSystem.get_default().lookup_app('org.gnome.SystemMonitor.desktop')?.activate();
+            Main.overview.hide();
+        });
+        this._cpuButton.add_action(doubleClick);
+        this.add_child(this._cpuButton);
+
+        this._stats = new SystemStats();
+        const update = () => {
+            this._cpu.text = `${Math.round(this._stats.cpu.at(-1) * 100)}%`;
+            this._received.text = formatRate(this._stats.received.at(-1));
+            this._sent.text = formatRate(this._stats.sent.at(-1));
+            this._canvas.queue_repaint();
+        };
+        this._stats.connect('changed', update);
+        update();
+    }
+
     _buildClaude(settings, iconsDir) {
         this._claudeIcon = new St.Icon({
             style_class: 'twoka-claude-icon',
             gicon: new Gio.FileIcon({file: iconsDir.get_child('claude-symbolic.svg')}),
-            icon_size: 24,
+            icon_size: LOGO,
         });
         this._claude = new ClaudeStats(settings);
         this._claude.bind_property('visible', this._claudeIcon, 'visible', GObject.BindingFlags.SYNC_CREATE);
@@ -197,22 +258,54 @@ class Bar extends St.Widget {
         if (this._dateMenu)
             place(this._dateMenu.container, date + SLANT, right - date);
 
-        const trayWidth = natural(this._tray);
-        const tray = date - GAP - trayWidth;
-        this._trayPlate = {left: tray, right: tray + trayWidth};
-        place(this._tray, tray + SLANT, trayWidth);
+        const tray = this._layoutTray(date - GAP);
+        const claude = this._claude.visible ? this._layoutClaude(tray - SECTION) : tray;
+        return this._layoutStats(claude - SECTION) - SECTION;
+    }
 
-        if (!this._claude.visible)
-            return tray - SECTION;
+    // These three place their plates to the left of `right` and return where they start
 
+    _layoutTray(right) {
+        const {indicators, language, system} = this._tray;
+        this._trayPlates = [];
+        let start = right;
+        for (const group of [system, language, indicators]) {
+            const width = natural(group);
+            if (width === 0) { // such as the language when there is only one
+                place(group, 0, 0);
+                continue;
+            }
+            start = right - width - 2 * TRAY_PADDING;
+            place(group, start + SLANT + TRAY_PADDING, width);
+            this._trayPlates.push({left: start, right});
+            right = start - GAP;
+        }
+        return start;
+    }
+
+    _layoutClaude(right) {
         const textWidth = natural(this._claude);
-        const claudeRight = tray - SECTION;
-        const claude = claudeRight - ICON_HALF - 2 * PADDING - textWidth;
-        const text = claude + ICON_HALF + SLANT + PADDING;
-        this._claudePlate = {left: claude, right: claudeRight, text};
-        place(this._claudeIcon, claude + SLANT + ICON_HALF / 2 - 12, 24, 2, 24);
+        const left = right - LOGO - LOGO_GAP - 2 * PADDING - textWidth;
+        const text = left + SLANT + PADDING + LOGO + LOGO_GAP;
+        this._claudePlate = {left, right, text};
+        place(this._claudeIcon, left + PADDING, LOGO, 14 - LOGO / 2, LOGO);
         placeText(this._claude, text, textWidth);
-        return claude - SECTION;
+        return left;
+    }
+
+    _layoutStats(right) {
+        const trafficLeft = right - 2 * PADDING - GRAPH - 2 * (ARROW + VALUE);
+        const received = trafficLeft + SLANT + PADDING + GRAPH + ARROW;
+        placeValue(this._received, received);
+        placeValue(this._sent, received + VALUE + ARROW);
+        this._trafficPlate = {left: trafficLeft, right, received};
+
+        const cpuRight = trafficLeft - GAP;
+        const cpuLeft = cpuRight - 2 * PADDING - GRAPH - 9 - VALUE;
+        placeValue(this._cpu, cpuLeft + SLANT + PADDING + GRAPH + 9);
+        place(this._cpuButton, cpuLeft + SLANT, cpuRight - cpuLeft);
+        this._cpuPlate = {left: cpuLeft, right: cpuRight};
+        return cpuLeft;
     }
 
     _layoutLeft(end) {
@@ -224,8 +317,8 @@ class Bar extends St.Widget {
         x += this._workspaces.length * WORKSPACE + 18;
 
         const focused = windows.findIndex(button => button.focused);
-        const fixed = windows.length * (ICON_HALF + GAP) + GAP_FOCUSED - GAP + 10 +
-            closed.length * (CLOSED + CLOSED_GAP);
+        const fixed = windows.length * (ICON_HALF + GAP) + GAP_FOCUSED - GAP +
+            GAP + PLUS + PLUS_GAP + closed.length * (CLOSED + CLOSED_GAP);
         const names = fitNames(windows.map(button => button.nameWidth), focused, end - x - fixed, 2 * PADDING);
 
         const monitor = Main.layoutManager.primaryMonitor;
@@ -243,7 +336,17 @@ class Bar extends St.Widget {
             this._windowPlates.push({button, left: x, right: x + width, named: names[i] !== null});
             x += width + (button.focused ? GAP_FOCUSED : GAP);
         });
-        x += 10;
+
+        x += GAP;
+        this._plusPlate = null;
+        if (this._plus.visible && fits(x, PLUS)) {
+            place(this._plus, x + SLANT, PLUS);
+            this._plusPlate = {left: x, right: x + PLUS};
+            x += PLUS + PLUS_GAP;
+        } else {
+            place(this._plus, 0, 0);
+            x += PLUS_GAP - GAP;
+        }
 
         this._closedPlates = [];
         closed.forEach(button => {
@@ -262,16 +365,19 @@ class Bar extends St.Widget {
         if (this._clock) {
             this._drawWorkspaces(cr);
             this._windowPlates.forEach(plate => this._drawWindow(cr, plate));
+            if (this._plusPlate)
+                this._drawPlus(cr);
             this._closedPlates.forEach(({button, left, right}) => {
                 const round = {roundLeft: true, roundRight: true};
                 Shapes.plate(cr, left, right, Color.PLATE_CLOSED, round);
                 if (button.hover)
                     Shapes.plate(cr, left, right, Color.WHITE, {...round, ...HOVER});
             });
+            this._drawStats(cr);
             if (this._claude.visible)
                 this._drawClaude(cr);
-            Shapes.plate(cr, this._trayPlate.left, this._trayPlate.right, Color.PLATE,
-                {roundLeft: true, roundRight: true});
+            this._trayPlates.forEach(({left, right}) =>
+                Shapes.plate(cr, left, right, Color.PLATE, {roundLeft: true, roundRight: true}));
             this._drawClock(cr);
             Shapes.line(cr, this._canvas.width);
         }
@@ -309,10 +415,43 @@ class Bar extends St.Widget {
 
     _drawClaude(cr) {
         const {left, right, text} = this._claudePlate;
-        Shapes.plate(cr, left, left + ICON_HALF, Color.ICON, {roundLeft: true});
-        Shapes.plate(cr, left + ICON_HALF, right, Color.PLATE, {roundRight: true});
-        if (this._claude.timeLeft !== null)
-            Shapes.gauge(cr, text, this._claude.gaugeWidth, this._claude.timeLeft);
+        const {sessionWidth, timeLeft} = this._claude;
+        if (sessionWidth === null) {
+            Shapes.plate(cr, left, right, Color.PLATE, {roundLeft: true, roundRight: true});
+            return;
+        }
+
+        const middle = text + sessionWidth + PADDING - SLANT;
+        Shapes.plate(cr, left, middle, Color.PLATE, {roundLeft: true});
+        Shapes.plate(cr, middle, right, Color.PLATE_LIGHT, {roundRight: true});
+        if (timeLeft !== null)
+            Shapes.gauge(cr, text, sessionWidth, timeLeft);
+    }
+
+    _drawPlus(cr) {
+        const {left, right} = this._plusPlate;
+        const round = {roundLeft: true, roundRight: true};
+        Shapes.plate(cr, left, right, Color.PLATE, round);
+        if (this._plus.hover)
+            Shapes.plate(cr, left, right, Color.WHITE, {...round, ...HOVER});
+        Shapes.plus(cr, (left + right) / 2 + SLANT);
+    }
+
+    _drawStats(cr) {
+        const round = {roundLeft: true, roundRight: true};
+        const cpu = this._cpuPlate;
+        Shapes.plate(cr, cpu.left, cpu.right, Color.PLATE, round);
+        if (this._cpuButton.hover)
+            Shapes.plate(cr, cpu.left, cpu.right, Color.WHITE, {...round, ...HOVER});
+        Shapes.graph(cr, cpu.left + SLANT + PADDING, 23, 17, this._stats.cpu, FULL_CPU,
+            Color.ACCENT, Color.WHITE);
+
+        const {left, right, received} = this._trafficPlate;
+        Shapes.plate(cr, left, right, Color.PLATE, round);
+        Shapes.graph(cr, left + SLANT + PADDING, 16, 12, this._stats.received, FULL_TRAFFIC, Color.ACCENT);
+        Shapes.graph(cr, left + SLANT + PADDING, 17, -7, this._stats.sent, FULL_TRAFFIC, Color.DIM);
+        Shapes.arrow(cr, received - 10, true, Color.ACCENT);
+        Shapes.arrow(cr, received + VALUE + ARROW - 10, false, Color.DIM);
     }
 
     _drawClock(cr) {
@@ -333,6 +472,12 @@ function place(actor, x, width, y = 0, height = HEIGHT) {
     box.set_origin(Math.round(x), y);
     box.set_size(width, height);
     actor.allocate(box);
+}
+
+// Aligned to the right of its fixed space
+function placeValue(label, x) {
+    const width = natural(label);
+    placeText(label, x + VALUE - width, width);
 }
 
 // Texts are centred on the plates, which end above the line

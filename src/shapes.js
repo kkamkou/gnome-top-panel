@@ -13,6 +13,8 @@ export const Color = {
     ICON_MINIMIZED: '#5e3216',
     PLATE: '#302e2c',
     PLATE_CLOSED: '#242322',
+    PLATE_LIGHT: '#3d3a37',
+    DIM: '#a09a93',
     TRACK: '#57524d',
     WHITE: '#ffffff',
 };
@@ -81,8 +83,46 @@ export function gauge(cr, x, width, share) {
     setColor(cr, Color.TRACK);
     cr.rectangle(x, BOTTOM - 4, width, 2);
     cr.fill();
-    setColor(cr, Color.WHITE);
+    setColor(cr, Color.DIM);
     cr.rectangle(x, BOTTOM - 4, Math.round(width * share), 2);
+    cr.fill();
+}
+
+export const BAR = 3; // width of one bar of a graph, with the gap after it
+
+/**
+ * One bar per value, from `base` up, or down when `height` is negative. `full`
+ * is the value of a bar with the whole height, unless a value is larger.
+ */
+export function graph(cr, x, base, height, values, full, color, lastColor = color) {
+    const scale = Math.abs(height) / Math.max(full, ...values);
+    values.forEach((value, i) => {
+        const length = Math.max(1, Math.round(value * scale));
+        setColor(cr, i === values.length - 1 ? lastColor : color);
+        cr.rectangle(x + i * BAR, height < 0 ? base : base - length, BAR - 1, length);
+        cr.fill();
+    });
+}
+
+/** Arrow around the middle of the plates. */
+export function arrow(cr, x, down, color) {
+    const middle = (TOP + BOTTOM) / 2;
+    const y = offset => middle + (down ? offset : -offset);
+    setColor(cr, color);
+    cr.setLineWidth(1.6);
+    cr.moveTo(x, y(-5));
+    cr.lineTo(x, y(4.5));
+    cr.moveTo(x - 3.2, y(1.1));
+    cr.lineTo(x, y(4.5));
+    cr.lineTo(x + 3.2, y(1.1));
+    cr.stroke();
+}
+
+export function plus(cr, x) {
+    const y = (TOP + BOTTOM) / 2;
+    setColor(cr, Color.ACCENT);
+    cr.rectangle(x - 6, y - 1, 12, 2);
+    cr.rectangle(x - 1, y - 6, 2, 12);
     cr.fill();
 }
 
