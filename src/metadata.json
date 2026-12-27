@@ -1,0 +1,8 @@
+{
+  "uuid": "twoka-desktop-panel@desktop-distro",
+  "name": "Twoka Desktop Panel",
+  "description": "A 30 px two-tone top bar that is also the taskbar: workspaces, windows, pinned apps, Claude usage, system tray and clock.",
+  "shell-version": ["51"],
+  "settings-schema": "org.gnome.shell.extensions.twoka-desktop-panel",
+  "version-name": "1.0"
+}

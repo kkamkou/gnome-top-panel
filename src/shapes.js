@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+export const HEIGHT = 30;
+export const SLANT = 3; // how far the middle of a plate sits right of its bottom left corner
+
+const TOP = 2;
+const BOTTOM = 26;
+const LINE = 28;
+
+export const Color = {
+    ACCENT: '#ff8429',
+    ICON: '#d4590b',
+    ICON_FOCUSED: '#b14804',
+    ICON_MINIMIZED: '#5e3216',
+    PLATE: '#302e2c',
+    PLATE_CLOSED: '#242322',
+    TRACK: '#57524d',
+    WHITE: '#ffffff',
+};
+
+function setColor(cr, hex, alpha = 1) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    cr.setSourceRGBA(r, g, b, alpha);
+}
+
+// points are [x, y, corner radius]
+function fillPolygon(cr, points) {
+    points.forEach(([x, y, radius = 0], i) => {
+        const towards = ([px, py]) => {
+            const length = Math.hypot(px - x, py - y);
+            const k = Math.min(radius, length / 2) / length;
+            return [x + (px - x) * k, y + (py - y) * k];
+        };
+        const [ax, ay] = towards(points.at(i - 1));
+        const [bx, by] = towards(points[(i + 1) % points.length]);
+        cr.lineTo(ax, ay);
+        // a quadratic curve through the corner, written as a cubic one
+        cr.curveTo(
+            ax + (x - ax) * 2 / 3, ay + (y - ay) * 2 / 3,
+            bx + (x - bx) * 2 / 3, by + (y - by) * 2 / 3,
+            bx, by);
+    });
+    cr.closePath();
+    cr.fill();
+}
+
+const slanted = (x, y) => x + (BOTTOM - y) / 4;
+
+export function plate(cr, left, right, color, {roundLeft = false, roundRight = false, alpha = 1} = {}) {
+    const l = roundLeft ? 3 : 0;
+    const r = roundRight ? 3 : 0;
+    setColor(cr, color, alpha);
+    fillPolygon(cr, [
+        [left, BOTTOM, l],
+        [slanted(left, TOP), TOP, l],
+        [slanted(right, TOP), TOP, r],
+        [right, BOTTOM, r],
+    ]);
+}
+
+/** The focused window: a plate that grows out of the line with curved feet. */
+export function tab(cr, left, right, color, {footLeft = false, alpha = 1} = {}) {
+    setColor(cr, color, alpha);
+    fillPolygon(cr, [
+        ...footLeft ? [[slanted(left, LINE) - 13, LINE]] : [],
+        [slanted(left, LINE), LINE, footLeft ? 7 : 0],
+        [slanted(left, TOP), TOP, footLeft ? 4 : 0],
+        [slanted(right, TOP), TOP, 4],
+        [slanted(right, LINE), LINE, 7],
+        [slanted(right, LINE) + 13, LINE],
+    ]);
+}
+
+export function line(cr, width) {
+    setColor(cr, Color.ACCENT);
+    cr.rectangle(0, LINE, width, HEIGHT - LINE);
+    cr.fill();
+}
+
+/** Thin gauge at the foot of a plate. */
+export function gauge(cr, x, width, share) {
+    setColor(cr, Color.TRACK);
+    cr.rectangle(x, BOTTOM - 4, width, 2);
+    cr.fill();
+    setColor(cr, Color.WHITE);
+    cr.rectangle(x, BOTTOM - 4, Math.round(width * share), 2);
+    cr.fill();
+}
+
+export function dot(cr, x) {
+    setColor(cr, Color.ACCENT);
+    cr.arc(x, (TOP + BOTTOM) / 2, 2.5, 0, 2 * Math.PI);
+    cr.fill();
+}

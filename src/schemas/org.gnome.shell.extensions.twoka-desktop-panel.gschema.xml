@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.twoka-desktop-panel" path="/org/gnome/shell/extensions/twoka-desktop-panel/">
+    <key name="claude-script" type="s">
+      <default>'~/.programs/scripts/claude-quota.sh'</default>
+      <summary>Script that prints the Claude usage. Empty hides the plate.</summary>
+    </key>
+    <key name="claude-interval" type="u">
+      <range min="120" max="3600"/>
+      <default>120</default>
+      <summary>Seconds between two runs of the script</summary>
+    </key>
+  </schema>
+</schemalist>
