@@ -12,10 +12,12 @@ import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {NAME_MAX, shortTitle} from './logic.js';
+import {isNamedAfter, NAME_MAX, shortTitle} from './logic.js';
+import {Sound} from './sound.js';
 
 const ICON_CANVAS = 24; // bundled icons are drawn at their final size inside 24 x 24
 const ICON_SIZE = 16;
+const MARK_WIDTH = 26; // the sound mark with the space after it
 
 function createIcon(app, iconsDir) {
     const bundled = iconsDir.get_child(`${app.get_id().replace(/\.desktop$/, '')}-symbolic.svg`);
@@ -36,7 +38,7 @@ function createIcon(app, iconsDir) {
 
 /** An open window, or a closed pinned app when `window` is null. */
 export const TaskButton = GObject.registerClass({
-    Signals: {'menu-toggled': {}},
+    Signals: {'menu-toggled': {}, 'mute-clicked': {}},
 },
 class TaskButton extends St.Button {
     constructor(app, window, iconsDir) {
@@ -63,6 +65,15 @@ class TaskButton extends St.Button {
             this._name = new St.Label({style_class: 'twoka-name', y_align: Clutter.ActorAlign.CENTER});
             this._name.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             box.add_child(this._name);
+            this._mark = new St.Button({
+                style_class: 'twoka-sound',
+                y_align: Clutter.ActorAlign.CENTER,
+                visible: false,
+                child: new St.Icon({icon_size: ICON_SIZE}),
+            });
+            this._mark.connect('clicked', () => this.emit('mute-clicked'));
+            box.add_child(this._mark);
+            this.setStreams([]);
             window.connectObject(
                 'notify::title', () => this._sync(),
                 'notify::minimized', () => this._sync(),
@@ -89,8 +100,24 @@ class TaskButton extends St.Button {
         return this._menu?.isOpen ?? false;
     }
 
+    /** Of the name, with the sound mark. */
     get nameWidth() {
-        return Math.min(Math.ceil(this._name.clutter_text.get_preferred_width(-1)[1]), NAME_MAX);
+        const name = Math.min(Math.ceil(this._name.clutter_text.get_preferred_width(-1)[1]), NAME_MAX);
+        return name + (this._mark.visible ? MARK_WIDTH : 0);
+    }
+
+    /** What the app of this window is playing. */
+    setStreams(streams) {
+        this.streams = streams;
+        this.muted = streams.length > 0 && streams.every(({muted}) => muted);
+        this._mark.visible = streams.length > 0;
+        this._mark.child.icon_name = this.muted ? 'audio-volume-muted-symbolic' : 'audio-volume-high-symbolic';
+        this._mark.accessible_name = this.muted ? 'Unmute' : 'Mute';
+        if (this.muted)
+            this._mark.add_style_class_name('twoka-muted');
+        else
+            this._mark.remove_style_class_name('twoka-muted');
+        this.queue_relayout();
     }
 
     _sync() {
@@ -163,6 +190,8 @@ export class Taskbar extends EventEmitter {
         this._iconsDir = iconsDir;
         this._tracker = Shell.WindowTracker.get_default();
         this._favorites = AppFavorites.getAppFavorites();
+        this._sound = new Sound();
+        this._sound.connect('changed', () => this._syncSound());
 
         const queueSync = () => this._queueSync();
         this._favorites.connectObject('changed', queueSync, this);
@@ -179,6 +208,7 @@ export class Taskbar extends EventEmitter {
     destroy() {
         if (this._later)
             global.compositor.get_laters().remove(this._later);
+        this._sound.destroy();
         this._workspace.disconnectObject(this);
         global.workspace_manager.disconnectObject(this);
         Shell.AppSystem.get_default().disconnectObject(this);
@@ -232,7 +262,20 @@ export class Taskbar extends EventEmitter {
 
         this.windows = this._update(this.windows, entries);
         this.closed = this._update(this.closed, closed);
+        this._syncSound();
         this.emit('changed');
+    }
+
+    // Sound belongs to a process, so all windows of an app get the mark
+    _syncSound() {
+        const streams = new Map(this.windows.map(button => [button, []]));
+        for (const stream of this._sound.streams) {
+            let owners = this.windows.filter(({window}) => stream.pids.includes(window.get_pid()));
+            if (owners.length === 0)
+                owners = this.windows.filter(({app}) => isNamedAfter(stream.names, app.get_name(), app.get_id()));
+            owners.forEach(button => streams.get(button).push(stream));
+        }
+        streams.forEach((own, button) => button.setStreams(own));
     }
 
     _update(buttons, entries) {
@@ -246,6 +289,7 @@ export class Taskbar extends EventEmitter {
     _create(app, window) {
         window?.connectObject('notify::skip-taskbar', () => this._queueSync(), this);
         const button = new TaskButton(app, window, this._iconsDir);
+        button.connect('mute-clicked', () => this._sound.setMuted(button.streams, !button.muted));
         this.emit('button-added', button);
         return button;
     }

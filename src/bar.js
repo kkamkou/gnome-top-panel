@@ -14,7 +14,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ClaudeStats} from './claude.js';
 import * as Ghostty from './ghostty.js';
 import {fitNames, formatRate} from './logic.js';
-import {ClaudeMenu, CpuPopup} from './popups.js';
+import {ClaudeMenu, CpuPopup, FULL_TRAFFIC, TrafficPopup} from './popups.js';
 import * as Shapes from './shapes.js';
 import {Color, HEIGHT, SLANT} from './shapes.js';
 import {SAMPLES, SystemStats} from './stats.js';
@@ -27,6 +27,7 @@ const ICON_HALF = 34;
 const PADDING = 12;
 const GAP = 4;
 const GAP_FOCUSED = 12;
+const APPS = 34;
 const WORKSPACE = 30;
 const CLOSED = 32;
 const CLOSED_GAP = 2;
@@ -40,9 +41,8 @@ const GRAPH = SAMPLES * Shapes.BAR;
 const ARROW = 23; // an arrow with the space around it
 const VALUE = 36; // 4 characters, so that nothing moves when a value changes
 
-// values that fill the graphs, so that an idle machine shows low bars
-const FULL_CPU = 0.5;
-const FULL_TRAFFIC = 100e3;
+const FULL_CPU = 0.5; // load that fills the graph, so that an idle machine shows low bars
+const MEMORY_WARNING = 0.85;
 
 const HOVER = {alpha: 0.08};
 
@@ -62,12 +62,14 @@ class Bar extends St.Widget {
         this.add_child(this._canvas);
 
         const iconsDir = extension.dir.get_child('icons');
+        const settings = extension.getSettings();
+        this._buildApps();
         this._buildWorkspaces();
         this._buildTaskbar(iconsDir);
         this._buildPlus();
-        this._buildStats();
+        this._buildStats(settings);
         this._buildClock();
-        this._buildClaude(extension.getSettings(), iconsDir);
+        this._buildClaude(settings, iconsDir);
         this._tray = new Tray(this);
 
         Main.layoutManager.connectObject('monitors-changed', () => this.queue_relayout(), this);
@@ -80,6 +82,7 @@ class Bar extends St.Widget {
             this._clock = null; // menus and buttons that go now must not draw any more
             this._taskbar.destroy();
             this._cpuPopup.destroy();
+            this._trafficPopup.destroy();
             this._stats.destroy();
         });
     }
@@ -123,6 +126,30 @@ class Bar extends St.Widget {
     _watch(actor) {
         for (const signal of ['notify::hover', 'key-focus-in', 'key-focus-out'])
             actor.connect(signal, () => this._repaint());
+    }
+
+    _buildApps() {
+        this._apps = new St.Button({
+            button_mask: St.ButtonMask.PRIMARY | St.ButtonMask.SECONDARY,
+            can_focus: true,
+            track_hover: true,
+            accessible_name: 'Show Apps',
+        });
+        const {overview} = Main;
+        const {showAppsButton} = overview.dash; // it is checked while the app grid shows
+        this._apps.connect('clicked', (_button, mouseButton) => {
+            const wanted = mouseButton !== Clutter.BUTTON_SECONDARY;
+            if (!overview.visible)
+                wanted ? overview.showApps() : overview.show();
+            else if (showAppsButton.checked === wanted)
+                overview.hide();
+            else
+                showAppsButton.checked = wanted;
+        });
+        showAppsButton.connectObject('notify::checked', () => this._repaint(), this);
+        overview.connectObject('showing', () => this._repaint(), 'hidden', () => this._repaint(), this);
+        this._watch(this._apps);
+        this.add_child(this._apps);
     }
 
     _buildWorkspaces() {
@@ -195,7 +222,7 @@ class Bar extends St.Widget {
         this.add_child(this._plus);
     }
 
-    _buildStats() {
+    _buildStats(settings) {
         this._cpu = new St.Label({style_class: 'twoka-strong'});
         this._received = new St.Label({style_class: 'twoka-strong'});
         this._sent = new St.Label();
@@ -215,7 +242,11 @@ class Bar extends St.Widget {
         this._cpuButton.add_action(doubleClick);
         this.add_child(this._cpuButton);
 
-        this._stats = new SystemStats();
+        this._trafficButton = new St.Widget({reactive: true, track_hover: true, accessible_name: 'Traffic'});
+        this._watch(this._trafficButton);
+        this.add_child(this._trafficButton);
+
+        this._stats = new SystemStats(settings);
         const update = () => {
             this._cpu.text = `${Math.round(this._stats.cpu.at(-1) * 100)}%`;
             this._received.text = formatRate(this._stats.received.at(-1));
@@ -225,6 +256,7 @@ class Bar extends St.Widget {
         this._stats.connect('changed', update);
         update();
         this._cpuPopup = new CpuPopup(this._cpuButton, this._stats);
+        this._trafficPopup = new TrafficPopup(this._trafficButton, this._stats);
     }
 
     _buildClaude(settings, iconsDir) {
@@ -246,6 +278,15 @@ class Bar extends St.Widget {
             time => clockTime(GLib.DateTime.new_from_unix_local(time)));
         this._claudeMenu.connect('open-state-changed', () => this._repaint());
         this._claudeButton.connect('clicked', () => this._claudeMenu.toggle());
+
+        const sync = () => {
+            if (this._claude.warning)
+                this._claudeIcon.add_style_class_name('twoka-warning');
+            else
+                this._claudeIcon.remove_style_class_name('twoka-warning');
+        };
+        this._claude.connect('changed', sync);
+        sync();
     }
 
     _buildClock() {
@@ -340,6 +381,7 @@ class Bar extends St.Widget {
         const received = trafficLeft + SLANT + PADDING + GRAPH + ARROW;
         placeValue(this._received, received);
         placeValue(this._sent, received + VALUE + ARROW);
+        place(this._trafficButton, trafficLeft + SLANT, right - trafficLeft);
         this._trafficPlate = {left: trafficLeft, right, received};
 
         const cpuRight = trafficLeft - GAP;
@@ -354,6 +396,9 @@ class Bar extends St.Widget {
         const {windows, closed} = this._taskbar;
         const fits = (x, width) => x + width <= end;
         let x = EDGE_LEFT;
+
+        place(this._apps, x + SLANT, APPS);
+        x += APPS + GAP;
 
         this._workspaces.forEach((button, i) => place(button, x + SLANT + i * WORKSPACE, WORKSPACE));
         x += this._workspaces.length * WORKSPACE + 18;
@@ -405,6 +450,7 @@ class Bar extends St.Widget {
     _draw() {
         const cr = this._canvas.get_context();
         if (this._clock) { // null until the first layout
+            this._drawApps(cr);
             this._drawWorkspaces(cr);
             this._windowPlates.forEach(plate => this._drawWindow(cr, plate));
             if (this._plusPlate)
@@ -426,9 +472,18 @@ class Bar extends St.Widget {
         cr.$dispose();
     }
 
+    _drawApps(cr) {
+        const round = {roundLeft: true, roundRight: true};
+        const right = EDGE_LEFT + APPS;
+        Shapes.plate(cr, EDGE_LEFT, right, Color.PLATE, round);
+        if (isLit(this._apps, Main.overview.visible && Main.overview.dash.showAppsButton.checked))
+            Shapes.plate(cr, EDGE_LEFT, right, Color.WHITE, {...round, ...HOVER});
+        Shapes.dots(cr, (EDGE_LEFT + right) / 2 + SLANT);
+    }
+
     _drawWorkspaces(cr) {
         this._workspaces.forEach((button, i) => {
-            const left = EDGE_LEFT + i * WORKSPACE;
+            const left = EDGE_LEFT + APPS + GAP + i * WORKSPACE;
             const round = {roundLeft: i === 0, roundRight: i === this._workspaces.length - 1};
             Shapes.plate(cr, left, left + WORKSPACE, button.checked ? Color.ACCENT : Color.PLATE, round);
             if (isLit(button))
@@ -463,18 +518,20 @@ class Bar extends St.Widget {
 
     _drawClaude(cr) {
         const {left, right, text} = this._claudePlate;
-        const {sessionWidth, timeLeft} = this._claude;
+        const {sessionWidth, timeLeft, warning} = this._claude;
         if (sessionWidth === null) {
             Shapes.plate(cr, left, right, Color.PLATE, {roundLeft: true, roundRight: true});
             return;
         }
 
         const middle = text + sessionWidth + PADDING - SLANT;
-        Shapes.plate(cr, left, middle, Color.PLATE, {roundLeft: true});
+        Shapes.plate(cr, left, middle, warning ? Color.ACCENT : Color.PLATE, {roundLeft: true});
         Shapes.plate(cr, middle, right, Color.PLATE_LIGHT, {roundRight: true});
         if (isLit(this._claudeButton, this._claudeMenu.isOpen))
             Shapes.plate(cr, left, right, Color.WHITE, {roundLeft: true, roundRight: true, ...HOVER});
-        if (timeLeft !== null)
+        if (timeLeft !== null && warning)
+            Shapes.gauge(cr, text, sessionWidth, timeLeft, Color.DARK, Color.ACCENT_TRACK);
+        else if (timeLeft !== null)
             Shapes.gauge(cr, text, sessionWidth, timeLeft);
     }
 
@@ -493,13 +550,20 @@ class Bar extends St.Widget {
         Shapes.plate(cr, cpu.left, cpu.right, Color.PLATE, round);
         if (this._cpuButton.hover)
             Shapes.plate(cr, cpu.left, cpu.right, Color.WHITE, {...round, ...HOVER});
-        Shapes.graph(cr, cpu.left + SLANT + PADDING, 23, 17, this._stats.cpu, FULL_CPU,
+        Shapes.graph(cr, cpu.left + SLANT + PADDING, 20, 15, this._stats.cpu, FULL_CPU,
             Color.ACCENT, Color.WHITE);
+        const {used, total} = this._stats.memory;
+        Shapes.gauge(cr, cpu.left + SLANT + PADDING, GRAPH + 9 + VALUE, used / total,
+            used / total > MEMORY_WARNING ? Color.ACCENT : Color.DIM);
 
         const {left, right, received} = this._trafficPlate;
         Shapes.plate(cr, left, right, Color.PLATE, round);
-        Shapes.graph(cr, left + SLANT + PADDING, 16, 12, this._stats.received, FULL_TRAFFIC, Color.ACCENT);
-        Shapes.graph(cr, left + SLANT + PADDING, 17, -7, this._stats.sent, FULL_TRAFFIC, Color.DIM);
+        if (isLit(this._trafficButton))
+            Shapes.plate(cr, left, right, Color.WHITE, {...round, ...HOVER});
+        Shapes.graph(cr, left + SLANT + PADDING, 16, 12, this._stats.received.slice(-SAMPLES),
+            FULL_TRAFFIC, Color.ACCENT);
+        Shapes.graph(cr, left + SLANT + PADDING, 17, -7, this._stats.sent.slice(-SAMPLES),
+            FULL_TRAFFIC, Color.DIM);
         Shapes.arrow(cr, received - 10, true, Color.ACCENT);
         Shapes.arrow(cr, received + VALUE + ARROW - 10, false, Color.DIM);
     }

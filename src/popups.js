@@ -2,13 +2,15 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {forecast, formatDuration, SESSION_MINUTES} from './logic.js';
+import {forecast, formatBytes, formatDuration, SESSION_MINUTES} from './logic.js';
 import * as Shapes from './shapes.js';
+import {Color} from './shapes.js';
 import {PROCESSES, ProcessStats} from './stats.js';
 
 const DELAY = 300; // ms, so that nothing flashes while the pointer crosses the bar
@@ -17,10 +19,34 @@ const WIDTH = 256;
 const CORES_HEIGHT = 32;
 const METER_WIDTH = 64;
 const METER_HEIGHT = 6;
+const TRAFFIC_HEIGHT = 60;
+const TRAFFIC_BASE = 40; // received goes up from here, sent goes down
 const CHART_HEIGHT = 78;
+// traffic that fills its graphs, so that an idle machine shows low bars
+export const FULL_TRAFFIC = 100e3;
+
 const LABEL_MINUTES = 90; // after that, the curve reaches the text in the chart
 
 const label = (text, styleClass, params) => new St.Label({text, style_class: styleClass, ...params});
+
+/** One text on the left and one on the right. */
+function row(left, right) {
+    const box = new St.BoxLayout();
+    left.x_expand = true;
+    box.add_child(left);
+    box.add_child(right);
+    return box;
+}
+
+/** What the shell knows about the connection in use, without asking again. */
+function connection() {
+    const client = Main.panel.statusArea.quickSettings?._network?._client;
+    if (!client)
+        return {name: 'Network', address: ''};
+    const active = client.primary_connection;
+    const config = active?.ip4_config ?? active?.ip6_config;
+    return {name: active?.id ?? 'Not connected', address: config?.get_addresses()[0]?.get_address() ?? ''};
+}
 
 function drawing(params, draw) {
     const area = new St.DrawingArea(params);
@@ -32,33 +58,15 @@ function drawing(params, draw) {
     return area;
 }
 
-/** Load of each core and the busiest programs, while the pointer rests on `source`. */
-export const CpuPopup = GObject.registerClass(
-class CpuPopup extends St.BoxLayout {
-    constructor(source, stats) {
+/** Opens while the pointer rests on `source`. */
+const HoverPopup = GObject.registerClass(
+class HoverPopup extends St.BoxLayout {
+    constructor(source) {
         super({style_class: 'twoka-popup', orientation: Clutter.Orientation.VERTICAL, visible: false});
         this._source = source;
-        this._processes = new ProcessStats();
-
-        const count = stats.cores.length;
-        const step = Math.min(16, Math.max(3, Math.floor(WIDTH / count)));
-        const cores = drawing({
-            style_class: 'twoka-chart',
-            width: Math.max(WIDTH, count * step),
-            height: CORES_HEIGHT,
-        }, cr => Shapes.cores(cr, CORES_HEIGHT, step, stats.cores));
-        this.add_child(label(`${count} cores`, 'twoka-dim'));
-        this.add_child(cores);
-
-        this._rows = Array.from({length: PROCESSES}, () => this._createRow());
-        this._fullShare = 1 / count; // one core
-
         source.connectObject('notify::hover', () => this._onHover(), this);
-        stats.connectObject('changed', () => cores.queue_repaint(), this);
-        this._processes.connect('changed', (_processes, busiest) => this._show(busiest));
         this.connect('destroy', () => {
             source.disconnectObject(this);
-            stats.disconnectObject(this);
             this.dismiss();
         });
         Main.uiGroup.add_child(this);
@@ -68,18 +76,7 @@ class CpuPopup extends St.BoxLayout {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
-        this._processes.stop();
         this.hide();
-    }
-
-    _createRow() {
-        const row = {name: label('', 'twoka-process-name'), value: label('', 'twoka-process-share'), share: 0};
-        row.meter = drawing({width: METER_WIDTH, height: METER_HEIGHT, y_align: Clutter.ActorAlign.CENTER},
-            cr => row.value.text && Shapes.meter(cr, METER_WIDTH, METER_HEIGHT, row.share));
-        const box = new St.BoxLayout({style_class: 'twoka-process'});
-        [row.name, row.meter, row.value].forEach(actor => box.add_child(actor));
-        this.add_child(box);
-        return row;
     }
 
     _onHover() {
@@ -94,10 +91,6 @@ class CpuPopup extends St.BoxLayout {
     }
 
     _open() {
-        this._show([]);
-        this._rows[0].name.text = '…'; // the first numbers take a second
-        this._processes.start();
-
         const {x, y, width} = Main.layoutManager.primaryMonitor;
         const [sourceX] = this._source.get_transformed_position();
         const own = this.get_preferred_width(-1)[1];
@@ -108,17 +101,119 @@ class CpuPopup extends St.BoxLayout {
         this.get_parent().set_child_above_sibling(this, null);
         this.show();
     }
+});
+
+/** Load of each core, the memory, and the busiest programs. */
+export const CpuPopup = GObject.registerClass(
+class CpuPopup extends HoverPopup {
+    constructor(source, stats) {
+        super(source);
+        this._stats = stats;
+        this._processes = new ProcessStats();
+
+        const count = stats.cores.length;
+        const step = Math.min(16, Math.max(3, Math.floor(WIDTH / count)));
+        this._cores = drawing({
+            style_class: 'twoka-chart',
+            width: Math.max(WIDTH, count * step),
+            height: CORES_HEIGHT,
+        }, cr => Shapes.cores(cr, CORES_HEIGHT, step, stats.cores));
+        this._memory = label('', 'twoka-dim');
+        this.add_child(row(label(`${count} cores`, 'twoka-dim'), this._memory));
+        this.add_child(this._cores);
+
+        this._rows = Array.from({length: PROCESSES}, () => this._createRow());
+        this._fullShare = 1 / count; // one core
+
+        stats.connectObject('changed', () => this._update(), this);
+        this._processes.connect('changed', (_processes, busiest) => this._show(busiest));
+        this.connect('destroy', () => stats.disconnectObject(this));
+    }
+
+    dismiss() {
+        super.dismiss();
+        this._processes?.stop();
+    }
+
+    _createRow() {
+        const process = {name: label('', 'twoka-process-name'), value: label('', 'twoka-process-share'), share: 0};
+        process.meter = drawing({width: METER_WIDTH, height: METER_HEIGHT, y_align: Clutter.ActorAlign.CENTER},
+            cr => process.value.text && Shapes.meter(cr, METER_WIDTH, METER_HEIGHT, process.share));
+        const box = new St.BoxLayout({style_class: 'twoka-process'});
+        [process.name, process.meter, process.value].forEach(actor => box.add_child(actor));
+        this.add_child(box);
+        return process;
+    }
+
+    _open() {
+        this._show([]);
+        this._rows[0].name.text = '…'; // the first numbers take a second
+        this._processes.start();
+        this._update();
+        super._open();
+    }
+
+    _update() {
+        const gigabytes = bytes => (bytes / 1024 ** 3).toFixed(bytes < 9.95 * 1024 ** 3 ? 1 : 0);
+        const {used, total} = this._stats.memory;
+        this._memory.text = `memory ${gigabytes(used)} of ${gigabytes(total)} GB`;
+        this._cores.queue_repaint();
+    }
 
     // A meter is full at one whole core, or at the busiest program if that uses more
     _show(busiest) {
         const full = Math.max(this._fullShare, busiest[0]?.share ?? 0);
-        this._rows.forEach((row, i) => {
+        this._rows.forEach((process, i) => {
             const {name, share} = busiest[i] ?? {name: '', share: 0};
-            row.name.text = name;
-            row.value.text = name && `${(share * 100).toFixed(1)}%`;
-            row.share = share / full;
-            row.meter.queue_repaint();
+            process.name.text = name;
+            process.value.text = name && `${(share * 100).toFixed(1)}%`;
+            process.share = share / full;
+            process.meter.queue_repaint();
         });
+    }
+});
+
+/** The connection, its traffic in the last minutes, and what today added up to. */
+export const TrafficPopup = GObject.registerClass(
+class TrafficPopup extends HoverPopup {
+    constructor(source, stats) {
+        super(source);
+        this._stats = stats;
+
+        this._name = label('', 'twoka-strong twoka-connection');
+        this._name.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        this._address = label('', 'twoka-dim');
+        this._graph = drawing({style_class: 'twoka-chart', width: WIDTH, height: TRAFFIC_HEIGHT}, cr => {
+            Shapes.ground(cr, WIDTH, TRAFFIC_HEIGHT);
+            Shapes.graph(cr, 3, TRAFFIC_BASE, TRAFFIC_BASE - 4, stats.received, FULL_TRAFFIC, Color.ACCENT);
+            Shapes.graph(cr, 3, TRAFFIC_BASE + 1, TRAFFIC_BASE + 5 - TRAFFIC_HEIGHT, stats.sent, FULL_TRAFFIC, Color.DIM);
+        });
+        this._received = label('', 'twoka-accent');
+        this._sent = label('', 'twoka-sent');
+        const totals = new St.BoxLayout();
+        totals.add_child(this._received);
+        totals.add_child(this._sent);
+
+        this.add_child(row(this._name, this._address));
+        this.add_child(this._graph);
+        this.add_child(row(label('Today', 'twoka-dim'), totals));
+
+        stats.connectObject('changed', () => this._update(), this);
+        this.connect('destroy', () => stats.disconnectObject(this));
+    }
+
+    _open() {
+        this._update();
+        super._open();
+    }
+
+    _update() {
+        const {name, address} = connection();
+        this._name.text = name;
+        this._address.text = address;
+        this._received.text = `↓ ${formatBytes(this._stats.today.received)}`;
+        this._sent.text = `↑ ${formatBytes(this._stats.today.sent)}`;
+        this._graph.queue_repaint();
     }
 });
 

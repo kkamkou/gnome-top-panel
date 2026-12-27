@@ -4,7 +4,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
-import {addSample, parseClaude, SESSION_MINUTES} from './logic.js';
+import {addSample, parseClaude, runsOut, SESSION_MINUTES} from './logic.js';
 
 const TIMEOUT = 60; // seconds, well below the shortest interval
 
@@ -75,7 +75,10 @@ class ClaudeStats extends St.BoxLayout {
         super({style_class: 'twoka-claude'});
 
         this._settings = settings;
-        settings.connectObject('changed', () => this._schedule(), this);
+        settings.connectObject(
+            'changed::claude-script', () => this._schedule(),
+            'changed::claude-interval', () => this._schedule(),
+            this);
         this.connect('destroy', () => {
             this._destroyed = true;
             this._cancelTimer();
@@ -103,6 +106,12 @@ class ClaudeStats extends St.BoxLayout {
      */
     get session() {
         return this._timeLeft === null ? null : lastSession;
+    }
+
+    /** Whether the 5 hours will be used up before the reset. */
+    get warning() {
+        const {session} = this;
+        return session !== null && runsOut(session.used, (session.end - session.time) / 60);
     }
 
     _cancelTimer() {
@@ -154,6 +163,8 @@ class ClaudeStats extends St.BoxLayout {
         this._session.add_child(label(usage.session, 'twoka-strong twoka-value'));
         if (usage.reset)
             this._timeLeft = usage.timeLeft;
+        if (this.warning)
+            this._session.add_style_class_name('twoka-warning');
         this.add_child(this._session);
         this.add_child(label('7d', 'twoka-dim twoka-week'));
         this.add_child(label(usage.week, 'twoka-strong twoka-value'));

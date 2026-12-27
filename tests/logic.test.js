@@ -1,8 +1,8 @@
 import System from 'system';
 
 import {
-    addSample, busiest, fitNames, forecast, formatDuration, formatRate, parseClaude, parseCpu, parseProcesses,
-    parseTraffic, shortTitle,
+    addSample, addTraffic, busiest, fitNames, forecast, formatBytes, formatDuration, formatRate, isNamedAfter,
+    parseClaude, parseCpu, parseMemory, parseParent, parseProcesses, parseStreams, parseTraffic, runsOut, shortTitle,
 } from '../src/logic.js';
 
 let failed = 0;
@@ -78,6 +78,44 @@ check('traffic, no device', parseTraffic(dev, () => false), {received: 0, sent: 
 
 check('rates', [0, 499, 84e3, 999.4e3, 999.6e3, 1.24e6, 9.96e6, 120e6, 1.25e9].map(formatRate),
     ['0K', '0K', '84K', '999K', '1.0M', '1.2M', '10M', '120M', '1.3G']);
+
+check('runs out', [runsOut(72, 135), runsOut(100, 60), runsOut(24, 135), runsOut(5, 290), runsOut(0, 100)],
+    [true, true, false, false, false]);
+
+check('memory', parseMemory('MemTotal:       1000 kB\nMemFree:   100 kB\nMemAvailable:    600 kB\n'),
+    {used: 400 * 1024, total: 1000 * 1024});
+
+const day = (name, boot, received, sent, lastReceived, lastSent) =>
+    ({day: name, boot, received, sent, lastReceived, lastSent});
+const counters = (name, boot, bootDay, received, sent) => ({day: name, boot, bootDay, received, sent});
+check('traffic, goes on', addTraffic(day('tue', 'a', 50, 5, 500, 40), counters('tue', 'a', 'mon', 530, 41)),
+    day('tue', 'a', 80, 6, 530, 41));
+check('traffic, after a reboot', addTraffic(day('tue', 'a', 50, 5, 500, 40), counters('tue', 'b', 'tue', 20, 2)),
+    day('tue', 'b', 70, 7, 20, 2));
+check('traffic, a device is gone', addTraffic(day('tue', 'a', 50, 5, 500, 40), counters('tue', 'a', 'mon', 100, 10)),
+    day('tue', 'a', 50, 5, 100, 10));
+check('traffic, midnight', addTraffic(day('tue', 'a', 50, 5, 500, 40), counters('wed', 'a', 'mon', 530, 41)),
+    day('wed', 'a', 0, 0, 530, 41));
+check('traffic, first run after booting today', addTraffic(day('', '', 0, 0, 0, 0), counters('wed', 'a', 'wed', 30, 4)),
+    day('wed', 'a', 30, 4, 30, 4));
+
+check('bytes', [0, 84e3, 999.6e3, 620e6, 4.84e9, 12e9, 3e12].map(formatBytes),
+    ['0 kB', '84 kB', '1.0 MB', '620 MB', '4.8 GB', '12 GB', '3.0 TB']);
+
+const stream = (index, corked, mute, properties) => ({index, corked, mute, properties});
+check('streams', parseStreams(JSON.stringify([
+    stream(1, false, false, {'application.name': 'Google Chrome', 'application.process.id': '42'}),
+    stream(2, true, false, {'application.name': 'Paused'}),
+    stream(3, false, false, {'application.name': 'Shell', 'media.role': 'event'}),
+    stream(4, false, true, {'application.process.binary': 'spotify'}),
+])), [{index: 1, muted: false, pid: 42, names: ['google chrome']}, {index: 4, muted: true, pid: 0, names: ['spotify']}]);
+check('parent', parseParent('42 (a) b (c) S 7 42 42 0 -1'), 7);
+check('named after', [
+    isNamedAfter(['spotify'], 'Spotify', 'com.spotify.Client.desktop'),
+    isNamedAfter(['spotify'], 'Musik', 'com.spotify.Client.desktop'),
+    isNamedAfter(['firefox'], 'Firefox Web Browser', 'org.mozilla.firefox.desktop'),
+    isNamedAfter(['google chrome'], 'Amplenote', 'chrome-pfph-Default.desktop'),
+], [true, true, true, false]);
 
 if (failed)
     System.exit(1);

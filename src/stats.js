@@ -4,10 +4,12 @@ import GLib from 'gi://GLib';
 
 import {EventEmitter} from 'resource:///org/gnome/shell/misc/signals.js';
 
-import {busiest, parseCpu, parseProcesses, parseTraffic} from './logic.js';
+import {addTraffic, busiest, parseCpu, parseMemory, parseProcesses, parseTraffic} from './logic.js';
 
 const INTERVAL = 2; // seconds
-export const SAMPLES = 20;
+export const SAMPLES = 20; // on the bar
+export const TRAFFIC_SAMPLES = 84; // in the popup
+const SAVE_INTERVAL = 300; // seconds
 export const PROCESSES = 4;
 
 // /proc and /sys live in memory, so reading them does not block on a disk
@@ -16,15 +18,25 @@ const read = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
 // Bridges, tunnels and containers would count the same traffic again
 const isHardware = name => GLib.file_test(`/sys/class/net/${name}/device`, GLib.FileTest.EXISTS);
 
-/** CPU load and network traffic of the last SAMPLES intervals, oldest first. */
+const today = () => GLib.DateTime.new_now_local().format('%F');
+
+/** CPU load and network traffic of the last intervals, oldest first, and the memory. */
 export class SystemStats extends EventEmitter {
-    constructor() {
+    constructor(settings) {
         super();
         this.cpu = new Array(SAMPLES).fill(0); // share of all cores, 0 to 1
-        this.received = new Array(SAMPLES).fill(0); // bytes per second
-        this.sent = new Array(SAMPLES).fill(0);
+        this.received = new Array(TRAFFIC_SAMPLES).fill(0); // bytes per second
+        this.sent = new Array(TRAFFIC_SAMPLES).fill(0);
+
+        this._settings = settings;
+        this._boot = read('/proc/sys/kernel/random/boot_id').trim();
+        const bootTime = Number(read('/proc/stat').match(/^btime (\d+)$/m)[1]);
+        this._bootDay = GLib.DateTime.new_from_unix_local(bootTime).format('%F');
+        const [day, boot, received, sent, lastReceived, lastSent] = settings.get_value('traffic-today').deepUnpack();
+        this.today = {day, boot, received, sent, lastReceived, lastSent}; // see addTraffic()
 
         this._last = this._read();
+        this._save();
         this.cores = this._last.cores.map(() => 0); // only the last interval, 0 to 1
         this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, INTERVAL, () => {
             this._sample();
@@ -34,13 +46,25 @@ export class SystemStats extends EventEmitter {
 
     destroy() {
         GLib.source_remove(this._timer);
+        this._save();
+    }
+
+    // After a crash, the counters of the kernel still know what was missed
+    _save() {
+        const {day, boot, received, sent, lastReceived, lastSent} = this.today;
+        this._settings.set_value('traffic-today',
+            new GLib.Variant('(sstttt)', [day, boot, received, sent, lastReceived, lastSent]));
+        this._savedAt = this._last.time;
     }
 
     _read() {
+        const traffic = parseTraffic(read('/proc/net/dev'), isHardware);
+        this.memory = parseMemory(read('/proc/meminfo')); // bytes, used and total
+        this.today = addTraffic(this.today, {day: today(), boot: this._boot, bootDay: this._bootDay, ...traffic});
         return {
             time: GLib.get_monotonic_time() / 1e6,
             ...parseCpu(read('/proc/stat')),
-            ...parseTraffic(read('/proc/net/dev'), isHardware),
+            ...traffic,
         };
     }
 
@@ -54,6 +78,8 @@ export class SystemStats extends EventEmitter {
         push(this.cpu, rate('busy', 'total'));
         push(this.received, rate('received', 'time'));
         push(this.sent, rate('sent', 'time'));
+        if (now.time - this._savedAt >= SAVE_INTERVAL)
+            this._save();
         this.cores = now.cores.map((core, i) => rate('busy', 'total', last.cores[i] ?? core, core));
         this.emit('changed');
     }

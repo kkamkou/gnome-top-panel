@@ -15,6 +15,8 @@ export const Color = {
     PLATE: '#302e2c',
     PLATE_CLOSED: '#242322',
     PLATE_LIGHT: '#3d3a37',
+    ACCENT_TRACK: '#c4601a',
+    DARK: '#1a0c02',
     DIM: '#a09a93',
     TRACK: '#57524d',
     WHITE: '#ffffff',
@@ -105,11 +107,11 @@ export function line(cr, width) {
 }
 
 /** Thin gauge at the foot of a plate. */
-export function gauge(cr, x, width, share) {
-    setColor(cr, Color.TRACK);
+export function gauge(cr, x, width, share, color = Color.DIM, track = Color.TRACK) {
+    setColor(cr, track);
     cr.rectangle(x, BOTTOM - 4, width, 2);
     cr.fill();
-    setColor(cr, Color.DIM);
+    setColor(cr, color);
     cr.rectangle(x, BOTTOM - 4, Math.round(width * share), 2);
     cr.fill();
 }
@@ -210,6 +212,24 @@ export function plus(cr, x) {
     setColor(cr, Color.ACCENT);
     cr.rectangle(x - 6, y - 1, 12, 2);
     cr.rectangle(x - 1, y - 6, 2, 12);
+    cr.fill();
+}
+
+/** Nine dots, like the button for all apps in the dash. */
+export function dots(cr, x) {
+    const y = (TOP + BOTTOM) / 2;
+    setColor(cr, Color.ACCENT);
+    for (const dx of [-5, 0, 5]) {
+        for (const dy of [-5, 0, 5])
+            cr.rectangle(x + dx - 1.5, y + dy - 1.5, 3, 3);
+    }
+    cr.fill();
+}
+
+/** Background of a graph in a popup. */
+export function ground(cr, width, height) {
+    setColor(cr, Color.PLATE);
+    cr.rectangle(0, 0, width, height);
     cr.fill();
 }
 

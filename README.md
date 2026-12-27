@@ -3,9 +3,11 @@
 A GNOME Shell extension: a 30 px bar at the top of the screen that is the panel
 and the taskbar in one. Made for Fedora, GNOME Shell 51.
 
-Left to right: workspaces, open windows, a plus for a new Ghostty tab, closed
-pinned apps, CPU load, network traffic, Claude usage, tray, language, system
-icons, clock.
+![The left and the right half of the bar, with the traffic popup open](docs/bar.png)
+
+Left to right: Show Apps, workspaces, open windows, a plus for a new Ghostty tab,
+closed pinned apps, CPU load and memory, network traffic, Claude usage, tray,
+language, system icons, clock.
 
 ## Install
 
@@ -22,15 +24,19 @@ Don't enable it together with Dash to Panel. Both take over the panel.
 
 | Where | Action | Result |
 | --- | --- | --- |
+| Show Apps | click | app grid |
+| Show Apps | right click | overview |
 | Workspace | click | switch to it, or open the overview if it is the current one |
 | Window | click | focus it, or minimise it if it has the focus |
 | Window | Shift + click | minimise |
 | Window | middle click, Ctrl + click | new window |
 | Window, pinned app | right click | app menu |
+| Speaker on a window | click | mute the app, or unmute it |
 | Plus | click | new tab in the Ghostty window used last, or start Ghostty |
 | Closed pinned app | click | new window here; apps that only have one window show that one |
-| CPU | hover | load of each core and the busiest programs |
+| CPU | hover | load of each core, memory, and the busiest programs |
 | CPU | double click | System Monitor |
+| Traffic | hover | connection, address, the last 3 minutes, and the total of today |
 | Claude | click | how the 5 hours were used, and whether they last |
 | Tray, language | click | the indicator's own menu |
 | System icons | click | Quick Settings |
@@ -49,14 +55,30 @@ Windows are in the order their apps were opened, so a new app appears on the
 right. The plus is hidden when Ghostty is not installed. The power mode has no
 icon on the bar; it is still in the Quick Settings.
 
-## CPU and traffic
+## Sound
 
-Both are read every 2 seconds, and the graphs show the last 40. CPU is the
+A window has a speaker while its app plays something. Sound belongs to a process,
+so all windows of an app get one, and in a terminal it is the terminal's. It goes
+when the app lets go of the sound; Chrome takes about 10 seconds after a pause.
+There is no speaker when only the icon of a window fits.
+
+This needs `pactl`, from `pulseaudio-utils` on Fedora. Without it there are no
+speakers.
+
+## CPU, memory and traffic
+
+CPU and traffic are read every 2 seconds, and the graphs show the last 40. CPU is the
 average of all cores. Traffic is in bytes per second, in and then out, and only
 counts real network devices, so nothing passes twice through bridges or VPNs.
 
 A CPU graph is full at 50 % and a traffic graph at 100 kB/s, or at the highest
 value it shows if that is more.
+
+The line under the CPU graph is the memory in use, without caches. It turns orange
+above 85 %.
+
+The total of today is kept in the settings, so it survives a new login and a
+restart. If the bar is off at midnight, it starts again when the bar is back.
 
 The CPU popup adds up processes with the same name. Its numbers are shares of all
 cores, like the one on the bar, so on 32 cores one busy core is 3.1 %. Processes
@@ -70,6 +92,10 @@ the share used of the 7 days. The numbers come from a script, by default
 and never more often, because the usage API is rate limited. The script and the
 interval are in the settings. An empty script hides the plate. A script that takes
 longer than a minute is stopped.
+
+The plate turns orange when the 5 hours will run out before the reset at the pace
+so far. It says nothing in the first 15 minutes, when one long answer decides the
+pace.
 
 The popup compares the use with an even pace and says when the 5 hours run out if
 you go on at the average pace so far. It uses the numbers the bar already has, so
@@ -101,7 +127,7 @@ their owners. Check their terms before publishing this extension.
 A running shell only loads changed code after a new login.
 
 The bar assumes a monitor scale that GNOME applies itself (the Wayland default);
-it was tested at scale 1 with one monitor. It shows on the primary monitor only.
+it was tested at scale 1 and 2 with one monitor. It shows on the primary monitor only.
 
 ## Licence
 

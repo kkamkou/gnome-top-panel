@@ -10,5 +10,9 @@
       <default>120</default>
       <summary>Seconds between two runs of the script</summary>
     </key>
+    <key name="traffic-today" type="(sstttt)">
+      <default>('', '', 0, 0, 0, 0)</default>
+      <summary>Day, boot id, bytes received and sent that day, and the counters of the kernel at that time</summary>
+    </key>
   </schema>
 </schemalist>

@@ -35,6 +35,14 @@ _Avoid_: Favourite, launcher
 A **Pinned app** without a window on the current workspace. It may have windows on another one.
 _Avoid_: Stopped app
 
+**Show Apps**:
+The **Plate** with nine dots that opens the app grid.
+_Avoid_: Start menu, launcher
+
+**Sound mark**:
+The speaker in the name half of a window whose app is playing something.
+_Avoid_: Volume icon (that is the one in the **System plate**)
+
 **Plus**:
 The **Plate** that opens a new Ghostty tab.
 _Avoid_: New button, launcher
@@ -60,7 +68,7 @@ The **Plate** with the Claude usage: share used of the 5 hours and the 7 days, a
 _Avoid_: Stats, quota widget
 
 **Popup**:
-What opens below a **Plate**: the CPU one while the pointer rests on it, the Claude one on a click.
+What opens below a **Plate**: the CPU and traffic ones while the pointer rests on it, the Claude one on a click.
 _Avoid_: Tooltip, dropdown
 
 **Pace**:
@@ -68,5 +76,5 @@ The average use since the 5 hours began. An even pace uses them up exactly at th
 _Avoid_: Rate, burn rate
 
 **Gauge**:
-The thin line in the **Claude plate** that shows how much of the 5 hours is left.
+The thin line at the foot of a **Plate**: how much of the 5 hours is left in the **Claude plate**, and how much memory is in use in the CPU one.
 _Avoid_: Underline, progress bar

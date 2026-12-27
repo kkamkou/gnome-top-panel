@@ -196,3 +196,101 @@ export function formatRate(rate) {
     }
     return `${units[0] !== 'K' && value < 9.95 ? value.toFixed(1) : Math.round(value)}${units[0]}`;
 }
+
+/**
+ * @param {number} used - per cent
+ * @param {number} minutesLeft - until the reset
+ * @returns {boolean} whether the 5 hours are used up before the reset at this pace
+ */
+export function runsOut(used, minutesLeft) {
+    return used >= 100 || (forecast(used, minutesLeft)?.fullIn ?? null) !== null;
+}
+
+/**
+ * @param {string} meminfo - content of /proc/meminfo
+ * @returns {{used: number, total: number}} bytes; caches count as free
+ */
+export function parseMemory(meminfo) {
+    const bytes = name => Number(meminfo.match(new RegExp(`^${name}: +(\\d+) kB$`, 'm'))?.[1] ?? 0) * 1024;
+    const total = bytes('MemTotal');
+    return {used: total - bytes('MemAvailable'), total};
+}
+
+/**
+ * Traffic of one day, from counters that start again at each boot.
+ *
+ * @param {object} saved - the last result: day, boot, received and sent of that
+ *     day, and the counters lastReceived and lastSent at that time
+ * @param {object} now - day, boot, bootDay, and the counters received and sent
+ * @returns {object} the same as `saved`, for now
+ */
+export function addTraffic(saved, now) {
+    const {day, boot, bootDay, received, sent} = now;
+    const total = (key, lastKey) => {
+        if (saved.day !== day)
+            return bootDay === day ? now[key] : 0; // what came before midnight is unknown
+        return saved[key] + Math.max(0, now[key] - (saved.boot === boot ? saved[lastKey] : 0));
+    };
+    return {
+        day, boot,
+        received: total('received', 'lastReceived'), sent: total('sent', 'lastSent'),
+        lastReceived: received, lastSent: sent,
+    };
+}
+
+/**
+ * @param {number} bytes
+ * @returns {string} such as 620 MB or 4.8 GB
+ */
+export function formatBytes(bytes) {
+    const units = ['kB', 'MB', 'GB', 'TB'];
+    let value = bytes / 1000;
+    while (Math.round(value) >= 1000 && units.length > 1) {
+        value /= 1000;
+        units.shift();
+    }
+    return `${units[0] !== 'kB' && value < 9.95 ? value.toFixed(1) : Math.round(value)} ${units[0]}`;
+}
+
+/**
+ * @param {string} json - from `pactl -f json list sink-inputs`
+ * @returns {{index: number, muted: boolean, pid: number, names: string[]}[]}
+ *     what is playing now, without paused streams and the sounds of the desktop
+ */
+export function parseStreams(json) {
+    return JSON.parse(json)
+        .filter(({corked, properties}) => !corked && properties['media.role'] !== 'event')
+        .map(({index, mute, properties}) => ({
+            index,
+            muted: mute,
+            pid: Number(properties['application.process.id'] ?? 0),
+            names: ['application.name', 'application.process.binary', 'application.id']
+                .map(key => properties[key]?.toLowerCase()).filter(name => name),
+        }));
+}
+
+/**
+ * @param {string} stat - content of /proc/<pid>/stat
+ * @returns {number} the process that started it
+ */
+export function parseParent(stat) {
+    // the name before it may contain spaces and brackets
+    return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+}
+
+/**
+ * For apps in a sandbox, whose process ids mean nothing outside of it.
+ *
+ * @param {string[]} names - of a stream, lower case
+ * @param {string} appName
+ * @param {string} appId - desktop file id
+ * @returns {boolean} whether the stream belongs to the app
+ */
+export function isNamedAfter(names, appName, appId) {
+    const id = appId.toLowerCase().replace(/\.desktop$/, '');
+    const own = [appName.toLowerCase(), id, id.split('.').at(-1)];
+    // com.spotify.Client calls itself spotify
+    if (id.endsWith('.client'))
+        own.push(id.split('.').at(-2));
+    return names.some(name => own.includes(name));
+}
