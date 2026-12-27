@@ -72,6 +72,20 @@ export function tab(cr, left, right, color, {footLeft = false, alpha = 1} = {}) 
     ]);
 }
 
+/** Shadow of the name half on the icon half of a tab, left of where they meet. */
+export function tabShadow(cr, x) {
+    [0.42, 0.18].forEach((alpha, i) => {
+        const right = x - i;
+        setColor(cr, '#000000', alpha);
+        fillPolygon(cr, [
+            [slanted(right - 1, LINE), LINE],
+            [slanted(right - 1, TOP), TOP],
+            [slanted(right, TOP), TOP],
+            [slanted(right, LINE), LINE],
+        ]);
+    });
+}
+
 export function line(cr, width) {
     setColor(cr, Color.ACCENT);
     cr.rectangle(0, LINE, width, HEIGHT - LINE);

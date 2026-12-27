@@ -417,8 +417,10 @@ class Bar extends St.Widget {
         const middle = left + ICON_HALF;
         if (button.focused) {
             Shapes.tab(cr, left, right, Color.ICON_FOCUSED, {footLeft: true});
-            if (named)
+            if (named) {
                 Shapes.tab(cr, middle, right, Color.ACCENT);
+                Shapes.tabShadow(cr, middle);
+            }
             if (button.hover)
                 Shapes.tab(cr, left, right, Color.WHITE, {footLeft: true, ...HOVER});
             return;
