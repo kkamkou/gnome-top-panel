@@ -4,7 +4,8 @@
 export const NAME_MAX = 216; // 24 characters
 export const NAME_MIN = 45; // 5 characters
 
-const SESSION_MINUTES = 5 * 60;
+export const SESSION_MINUTES = 5 * 60;
+const FORECAST_MINUTES = 15; // before that, one long answer decides the pace
 
 /**
  * Decide how wide each window name may be.
@@ -76,14 +77,90 @@ export function parseClaude(output) {
 }
 
 /**
+ * What happens to the 5 hours if the use goes on at the average pace so far.
+ *
+ * @param {number} used - per cent
+ * @param {number} minutesLeft - until the reset
+ * @returns {{atReset: number, fullIn: number|null}|null} per cent used at the
+ *     reset, and minutes until nothing is left; null when it is too early to say
+ */
+export function forecast(used, minutesLeft) {
+    const elapsed = SESSION_MINUTES - minutesLeft;
+    if (elapsed < FORECAST_MINUTES)
+        return null;
+    const atReset = used / elapsed * SESSION_MINUTES;
+    return {atReset, fullIn: atReset > 100 ? Math.max(0, (100 - used) / used * elapsed) : null};
+}
+
+/**
+ * @param {{time: number, used: number}[]} samples - oldest first
+ * @param {{time: number, used: number}} sample - the new one
+ * @param {number} start - when the current 5 hours began
+ * @returns {{time: number, used: number}[]} the samples of the current 5 hours
+ */
+export function addSample(samples, sample, start) {
+    // the use only drops at a reset, whose time is only known to the minute
+    return [...samples.filter(({time, used}) => time >= start && used <= sample.used), sample];
+}
+
+/**
+ * @param {number} minutes
+ * @returns {string} such as 1h 11m
+ */
+export function formatDuration(minutes) {
+    const whole = Math.floor(minutes); // like the usage script
+    return whole < 60 ? `${whole}m` : `${Math.floor(whole / 60)}h ${whole % 60}m`;
+}
+
+/**
  * @param {string} stat - content of /proc/stat
- * @returns {{busy: number, total: number}} time all cores spent since boot
+ * @returns {{busy: number, total: number, cores: {busy: number, total: number}[]}}
+ *     time since boot, of all cores together and of each one
  */
 export function parseCpu(stat) {
-    // user nice system idle iowait irq softirq steal; guest time is already part of user
-    const times = stat.split('\n')[0].trim().split(/\s+/).slice(1, 9).map(Number);
-    const total = times.reduce((sum, time) => sum + time, 0);
-    return {busy: total - times[3] - times[4], total};
+    const [all, ...cores] = stat.split('\n').filter(line => line.startsWith('cpu')).map(line => {
+        // user nice system idle iowait irq softirq steal; guest time is already part of user
+        const times = line.trim().split(/\s+/).slice(1, 9).map(Number);
+        const total = times.reduce((sum, time) => sum + time, 0);
+        return {busy: total - times[3] - times[4], total};
+    });
+    return {...all, cores};
+}
+
+/**
+ * @param {string} output - /proc/stat, followed by the stat files of all processes
+ * @returns {{total: number, processes: Map<string, {name: string, time: number}>}}
+ *     time since boot of all cores, and CPU time of each process by its id
+ */
+export function parseProcesses(output) {
+    const processes = new Map();
+    // a name may contain spaces and brackets; user and system time are fields 14 and 15
+    for (const [, pid, name, fields] of output.matchAll(/^(\d+) \((.*)\) \S ([-\d ]+)$/gm)) {
+        const numbers = fields.split(' ');
+        processes.set(pid, {name, time: Number(numbers[10]) + Number(numbers[11])});
+    }
+    return {total: parseCpu(output).total, processes};
+}
+
+/**
+ * @param {object} before - from parseProcesses()
+ * @param {object} after - the same, later
+ * @param {number} count
+ * @returns {{name: string, share: number}[]} the busiest programs with their
+ *     share of all cores, 0 to 1. Processes with the same name count as one.
+ */
+export function busiest(before, after, count) {
+    const times = new Map();
+    for (const [pid, {name, time}] of after.processes) {
+        const spent = time - (before.processes.get(pid)?.time ?? 0);
+        times.set(name, (times.get(name) ?? 0) + Math.max(0, spent));
+    }
+    const total = Math.max(1, after.total - before.total);
+    return [...times]
+        .map(([name, time]) => ({name, share: time / total}))
+        .filter(({share}) => share >= 0.0005) // the others would show as 0.0%
+        .sort((a, b) => b.share - a.share)
+        .slice(0, count);
 }
 
 /**

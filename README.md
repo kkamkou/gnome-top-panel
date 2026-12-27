@@ -29,7 +29,9 @@ Don't enable it together with Dash to Panel. Both take over the panel.
 | Window, pinned app | right click | app menu |
 | Plus | click | new tab in the Ghostty window used last, or start Ghostty |
 | Closed pinned app | click | new window here; apps that only have one window show that one |
+| CPU | hover | load of each core and the busiest programs |
 | CPU | double click | System Monitor |
+| Claude | click | how the 5 hours were used, and whether they last |
 | Tray, language | click | the indicator's own menu |
 | System icons | click | Quick Settings |
 | Volume | scroll, middle click | change the volume, mute |
@@ -53,6 +55,10 @@ counts real network devices, so nothing passes twice through bridges or VPNs.
 A CPU graph is full at 50 % and a traffic graph at 100 kB/s, or at the highest
 value it shows if that is more.
 
+The CPU popup adds up processes with the same name. Its numbers are shares of all
+cores, like the one on the bar, so on 32 cores one busy core is 3.1 %. Processes
+are only read while the popup is open.
+
 ## Claude usage
 
 The plate shows the time until the 5 hours reset and the share of them used, then
@@ -60,6 +66,11 @@ the share used of the 7 days. The numbers come from a script, by default
 `~/.programs/scripts/claude-quota.sh`. It runs in the background every 2 minutes
 and never more often, because the usage API is rate limited. The script and the
 interval are in the settings. An empty script hides the plate.
+
+The popup compares the use with an even pace and says when the 5 hours run out if
+you go on at the average pace so far. It uses the numbers the bar already has, so
+it causes no extra runs. They are kept until you log out; what was used before the
+login shows as a straight line. It only opens when the script prints a reset time.
 
 The script prints one line in one of these forms:
 

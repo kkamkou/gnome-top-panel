@@ -13,6 +13,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ClaudeStats} from './claude.js';
 import * as Ghostty from './ghostty.js';
 import {fitNames, formatRate} from './logic.js';
+import {ClaudeMenu, CpuPopup} from './popups.js';
 import * as Shapes from './shapes.js';
 import {Color, HEIGHT, SLANT} from './shapes.js';
 import {SAMPLES, SystemStats} from './stats.js';
@@ -62,8 +63,8 @@ class Bar extends St.Widget {
         this._buildTaskbar(iconsDir);
         this._buildPlus();
         this._buildStats();
-        this._buildClaude(extension.getSettings(), iconsDir);
         this._buildClock();
+        this._buildClaude(extension.getSettings(), iconsDir); // its menu needs the clock's format
         this._tray = new Tray(this);
 
         Main.layoutManager.connectObject('monitors-changed', () => this.queue_relayout(), this);
@@ -71,6 +72,7 @@ class Bar extends St.Widget {
             (_panel, event) => Main.wm.handleWorkspaceScroll(event), this);
         this.connect('destroy', () => {
             this._taskbar.destroy();
+            this._cpuPopup.destroy();
             this._stats.destroy();
         });
     }
@@ -177,6 +179,7 @@ class Bar extends St.Widget {
             required_button: Clutter.BUTTON_PRIMARY,
         });
         doubleClick.connect('recognize', () => {
+            this._cpuPopup.dismiss();
             Shell.AppSystem.get_default().lookup_app('org.gnome.SystemMonitor.desktop')?.activate();
             Main.overview.hide();
         });
@@ -192,6 +195,7 @@ class Bar extends St.Widget {
         };
         this._stats.connect('changed', update);
         update();
+        this._cpuPopup = new CpuPopup(this._cpuButton, this._stats);
     }
 
     _buildClaude(settings, iconsDir) {
@@ -201,9 +205,19 @@ class Bar extends St.Widget {
             icon_size: LOGO,
         });
         this._claude = new ClaudeStats(settings);
-        this._claude.bind_property('visible', this._claudeIcon, 'visible', GObject.BindingFlags.SYNC_CREATE);
-        this.add_child(this._claudeIcon);
+        this._claudeButton = new St.Widget({can_focus: true, track_hover: true, accessible_name: 'Claude usage'});
+        this._claudeButton.connect('notify::hover', () => this._canvas.queue_repaint());
+        for (const actor of [this._claudeIcon, this._claudeButton]) {
+            this._claude.bind_property('visible', actor, 'visible', GObject.BindingFlags.SYNC_CREATE);
+            this.add_child(actor);
+        }
         this.add_child(this._claude);
+
+        const menu = new ClaudeMenu(this._claudeButton, this._claude,
+            time => this._formatTime(GLib.DateTime.new_from_unix_local(time)));
+        const click = new Clutter.ClickGesture({required_button: Clutter.BUTTON_PRIMARY});
+        click.connect('recognize', () => menu.toggle());
+        this._claudeButton.add_action(click);
     }
 
     _buildClock() {
@@ -219,11 +233,15 @@ class Bar extends St.Widget {
 
     _updateClock() {
         const now = GLib.DateTime.new_now_local();
-        const twelveHours = this._wallClock.clock.match(/[ap]\.?m/i);
         // the weekday follows the language of the desktop, not the date format
         this._weekday.text = new Date().toLocaleDateString(undefined, {weekday: 'short'});
         this._date.text = now.format('%d.%m.%Y');
-        this._time.text = now.format(twelveHours ? '%-I:%M %p' : '%H:%M');
+        this._time.text = this._formatTime(now);
+    }
+
+    _formatTime(dateTime) {
+        const twelveHours = this._wallClock.clock.match(/[ap]\.?m/i);
+        return dateTime.format(twelveHours ? '%-I:%M %p' : '%H:%M');
     }
 
     vfunc_get_preferred_width() {
@@ -290,6 +308,7 @@ class Bar extends St.Widget {
         this._claudePlate = {left, right, text};
         place(this._claudeIcon, left + PADDING, LOGO, 14 - LOGO / 2, LOGO);
         placeText(this._claude, text, textWidth);
+        place(this._claudeButton, left + SLANT, right - left);
         return left;
     }
 
@@ -424,6 +443,8 @@ class Bar extends St.Widget {
         const middle = text + sessionWidth + PADDING - SLANT;
         Shapes.plate(cr, left, middle, Color.PLATE, {roundLeft: true});
         Shapes.plate(cr, middle, right, Color.PLATE_LIGHT, {roundRight: true});
+        if (this._claudeButton.hover)
+            Shapes.plate(cr, left, right, Color.WHITE, {roundLeft: true, roundRight: true, ...HOVER});
         if (timeLeft !== null)
             Shapes.gauge(cr, text, sessionWidth, timeLeft);
     }

@@ -55,6 +55,14 @@ _Avoid_: Sparkline, chart
 The **Plate** with the Claude usage: share used of the 5 hours and the 7 days, and the time to the 5 hour reset.
 _Avoid_: Stats, quota widget
 
+**Popup**:
+What opens below a **Plate**: the CPU one while the pointer rests on it, the Claude one on a click.
+_Avoid_: Tooltip, dropdown
+
+**Pace**:
+The average use since the 5 hours began. An even pace uses them up exactly at the reset.
+_Avoid_: Rate, burn rate
+
 **Gauge**:
 The thin line in the **Claude plate** that shows how much of the 5 hours is left.
 _Avoid_: Underline, progress bar

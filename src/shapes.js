@@ -104,6 +104,67 @@ export function graph(cr, x, base, height, values, full, color, lastColor = colo
     });
 }
 
+/** One column per core. Busy ones are orange. */
+export function cores(cr, height, step, loads) {
+    loads.forEach((load, i) => {
+        const length = Math.round(height * load);
+        setColor(cr, Color.PLATE);
+        cr.rectangle(i * step, 0, step - 2, height);
+        cr.fill();
+        setColor(cr, load > 0.6 ? Color.ACCENT : Color.DIM);
+        cr.rectangle(i * step, height - length, step - 2, length);
+        cr.fill();
+    });
+}
+
+export function meter(cr, width, height, share) {
+    setColor(cr, Color.PLATE);
+    cr.rectangle(0, 0, width, height);
+    cr.fill();
+    setColor(cr, Color.ACCENT);
+    cr.rectangle(0, 0, Math.round(width * share), height);
+    cr.fill();
+}
+
+/**
+ * Use over time next to an even pace. Points are [share of the time, share
+ * used], and `full` is the share of the time at which nothing is left, or null.
+ */
+export function pace(cr, width, height, points, full) {
+    const lineTo = ([x, y]) => cr.lineTo(x * width, (1 - y) * height);
+    const last = points.at(-1);
+
+    setColor(cr, Color.PLATE);
+    cr.rectangle(0, 0, width, height);
+    cr.fill();
+
+    setColor(cr, Color.DIM);
+    cr.setLineWidth(1);
+    cr.setDash([3, 3], 0);
+    [[0, 0], [1, 1]].forEach(lineTo);
+    cr.stroke();
+    cr.setDash([], 0);
+
+    setColor(cr, Color.ACCENT, 0.25);
+    [[points[0][0], 0], ...points, [last[0], 0]].forEach(lineTo);
+    cr.fill();
+
+    setColor(cr, Color.ACCENT);
+    cr.setLineWidth(2);
+    points.forEach(lineTo);
+    cr.stroke();
+    if (full !== null) {
+        cr.setDash([2, 3], 0);
+        [last, [full, 1]].forEach(lineTo);
+        cr.stroke();
+        cr.setDash([], 0);
+    }
+
+    setColor(cr, Color.WHITE);
+    cr.arc(last[0] * width, (1 - last[1]) * height, 3, 0, 2 * Math.PI);
+    cr.fill();
+}
+
 /** Arrow around the middle of the plates. */
 export function arrow(cr, x, down, color) {
     const middle = (TOP + BOTTOM) / 2;

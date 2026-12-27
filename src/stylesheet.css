@@ -57,3 +57,25 @@
 #panel.twoka .twoka-language .panel-button:active { color: #ffffff; font-weight: 700; }
 #panel.twoka .panel-button .panel-status-indicators-box { spacing: 16px; }
 #panel.twoka .panel-button .system-status-icon { icon-size: 16px; margin: 0; padding: 0; }
+
+/* The popups below the bar. The Claude one is a menu of the shell, so it needs the second class. */
+.twoka-popup,
+.popup-menu-content.twoka-popup {
+  background-color: #211f1e;
+  border: 1px solid #4a4541;
+  border-radius: 6px;
+  box-shadow: none;
+  color: #f1efec;
+  font-family: "Adwaita Mono", monospace;
+  font-size: 13px;
+  font-weight: 400;
+  padding: 12px;
+}
+.twoka-popup .twoka-dim { color: #a09a93; }
+.twoka-popup .twoka-strong { font-weight: 700; }
+.twoka-popup .twoka-accent { color: #ff8429; font-weight: 700; }
+.twoka-popup .twoka-chart { margin: 8px 0; }
+.twoka-popup .twoka-even { color: #a09a93; font-size: 10px; margin: 0 6px 20px 0; }
+.twoka-popup .twoka-process { spacing: 12px; margin-top: 4px; }
+.twoka-popup .twoka-process-name { width: 116px; }
+.twoka-popup .twoka-process-share { font-weight: 700; width: 48px; text-align: right; }

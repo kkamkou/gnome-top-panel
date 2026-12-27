@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {EventEmitter} from 'resource:///org/gnome/shell/misc/signals.js';
 
-import {parseCpu, parseTraffic} from './logic.js';
+import {busiest, parseCpu, parseProcesses, parseTraffic} from './logic.js';
 
 const INTERVAL = 2; // seconds
 export const SAMPLES = 20;
+export const PROCESSES = 4;
 
 // /proc and /sys live in memory, so reading them does not block on a disk
 const read = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
@@ -23,6 +25,7 @@ export class SystemStats extends EventEmitter {
         this.sent = new Array(SAMPLES).fill(0);
 
         this._last = this._read();
+        this.cores = this._last.cores.map(() => 0); // only the last interval, 0 to 1
         this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, INTERVAL, () => {
             this._sample();
             return GLib.SOURCE_CONTINUE;
@@ -45,12 +48,64 @@ export class SystemStats extends EventEmitter {
         const last = this._last;
         const now = this._last = this._read();
         // counters start again when a network device comes back
-        const rate = (key, per) => Math.max(0, now[key] - last[key]) / Math.max(1, now[per] - last[per]);
+        const rate = (key, per, from = last, to = now) =>
+            Math.max(0, to[key] - from[key]) / Math.max(1, to[per] - from[per]);
 
         push(this.cpu, rate('busy', 'total'));
         push(this.received, rate('received', 'time'));
         push(this.sent, rate('sent', 'time'));
+        this.cores = now.cores.map((core, i) => rate('busy', 'total', last.cores[i] ?? core, core));
         this.emit('changed');
+    }
+}
+
+/**
+ * The busiest programs. Reads nothing until start(), because there are hundreds
+ * of processes. Another program reads them, so that the shell never waits.
+ */
+export class ProcessStats extends EventEmitter {
+    start() {
+        this.stop();
+        this._last = null;
+        this._cancellable = new Gio.Cancellable();
+        this._sample(this._cancellable).catch(logError);
+    }
+
+    stop() {
+        this._cancellable?.cancel();
+        if (this._timer)
+            GLib.source_remove(this._timer);
+        this._timer = 0;
+    }
+
+    async _sample(cancellable) {
+        const process = Gio.Subprocess.new(['sh', '-c', 'cat /proc/stat /proc/[0-9]*/stat'],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        // not the utf8 variant, which fails when the kernel cut a name inside a character
+        const output = await new Promise((resolve, reject) => {
+            process.communicate_async(null, null, (_process, result) => {
+                try {
+                    resolve(process.communicate_finish(result)[1]);
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+        if (cancellable.is_cancelled())
+            return;
+
+        const now = parseProcesses(new TextDecoder().decode(output.get_data()));
+        if (this._last)
+            this.emit('changed', busiest(this._last, now, PROCESSES));
+
+        // the first numbers need two samples, so don't wait long for the second
+        const wait = this._last ? INTERVAL : 1;
+        this._last = now;
+        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, wait, () => {
+            this._timer = 0;
+            this._sample(cancellable).catch(logError);
+            return GLib.SOURCE_REMOVE;
+        });
     }
 }
 

@@ -1,6 +1,9 @@
 import System from 'system';
 
-import {fitNames, formatRate, parseClaude, parseCpu, parseTraffic, shortTitle} from '../src/logic.js';
+import {
+    addSample, busiest, fitNames, forecast, formatDuration, formatRate, parseClaude, parseCpu, parseProcesses,
+    parseTraffic, shortTitle,
+} from '../src/logic.js';
 
 let failed = 0;
 function check(what, actual, expected) {
@@ -36,7 +39,31 @@ check('error', parseClaude('Claude: token expired'), {parts: ['token expired']})
 check('jq missing', parseClaude('statusline: jq not installed'), {parts: ['jq not installed']});
 check('empty', [parseClaude(''), parseClaude(null)], [{parts: ['no data']}, {parts: ['no data']}]);
 
-check('cpu', parseCpu('cpu  100 10 50 800 40 5 5 0 30 0\ncpu0 1 1 1 1 1 1 1 1 1 1\n'), {busy: 170, total: 1010});
+check('pace, full before the reset', forecast(72, 135), {atReset: 72 / 165 * 300, fullIn: 28 / 72 * 165});
+check('pace, lasts', forecast(24, 135), {atReset: 24 / 165 * 300, fullIn: null});
+check('pace, nothing used', forecast(0, 100), {atReset: 0, fullIn: null});
+check('pace, all used', forecast(100, 60).fullIn, 0);
+check('pace, too early', forecast(5, 290), null);
+
+const sample = (time, used) => ({time, used});
+check('samples', addSample([sample(10, 1), sample(20, 1)], sample(30, 4), 5), [sample(10, 1), sample(20, 1), sample(30, 4)]);
+check('samples, new 5 hours', addSample([sample(10, 50), sample(20, 60)], sample(30, 0), 25), [sample(30, 0)]);
+check('samples, just before the reset', addSample([sample(26, 60)], sample(30, 1), 25), [sample(30, 1)]);
+
+check('durations', [0, 11, 59.6, 71, 120].map(formatDuration), ['0m', '11m', '59m', '1h 11m', '2h 0m']);
+
+const stat = 'cpu  100 10 50 800 40 5 5 0 30 0\ncpu0 1 1 1 1 1 1 1 1 1 1\nintr 5 0\n';
+check('cpu', parseCpu(stat), {busy: 170, total: 1010, cores: [{busy: 6, total: 8}]});
+
+const processes = (total, ...lines) => parseProcesses([`cpu  ${total} 0 0 0 0 0 0 0 0 0`, 'intr 5',
+    ...lines.map(([pid, name, user, system]) =>
+        `${pid} (${name}) S 1 1 1 0 -1 4194560 9 9 9 9 ${user} ${system} 0 0 20 0 1 0 5 0 0`)].join('\n'));
+const before = processes(1000, [1, 'init', 5, 5], [20, 'tab (1) x', 10, 0], [21, 'tab (1) x', 10, 0]);
+const after = processes(2000, [1, 'init', 5, 5], [20, 'tab (1) x', 60, 10], [21, 'tab (1) x', 40, 0], [30, 'new', 20, 0]);
+check('processes', [...before.processes], [
+    ['1', {name: 'init', time: 10}], ['20', {name: 'tab (1) x', time: 10}], ['21', {name: 'tab (1) x', time: 10}]]);
+check('busiest', busiest(before, after, 4), [{name: 'tab (1) x', share: 0.09}, {name: 'new', share: 0.02}]);
+check('busiest, only one', busiest(before, after, 1).length, 1);
 
 const dev = `Inter-|   Receive                                                |  Transmit
  face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
