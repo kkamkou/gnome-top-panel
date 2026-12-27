@@ -6,8 +6,8 @@ and the taskbar in one. Made for Fedora, GNOME Shell 51.
 ![The left and the right half of the bar, with a song in Spotify and the traffic popup open](docs/bar.png)
 
 Left to right: Show Apps, workspaces, open windows, a plus for a new Ghostty tab,
-closed pinned apps, CPU load and memory, network traffic, Claude usage, tray,
-language, system icons, clock.
+closed pinned apps, CPU and GPU load and memory, network traffic, Claude usage,
+tray, language, system icons, clock.
 
 ## Install
 
@@ -36,7 +36,7 @@ Don't enable it together with Dash to Panel. Both take over the panel.
 | Spotify | middle click on pause | mute; the button is a crossed speaker then, and a click unmutes |
 | Plus | click | new tab in the Ghostty window used last, or start Ghostty |
 | Closed pinned app | click | new window here; apps that only have one window show that one |
-| CPU | hover | load of each core, memory, and the busiest programs |
+| CPU | hover | load of each core, temperature, memory, the busiest programs, and the GPU |
 | CPU | double click | System Monitor |
 | Traffic | hover | connection, address, the last 3 minutes, and the total of today |
 | Claude | click | how the 5 hours were used, and whether they last |
@@ -77,17 +77,27 @@ There is one set of buttons, so a second Spotify window looks like any other. Wh
 only the icon fits, there are no buttons. The song comes over MPRIS, from Spotify
 only; other players keep their window title.
 
-## CPU, memory and traffic
+## CPU, GPU, memory and traffic
 
-CPU and traffic are read every 2 seconds, and the graphs show the last 40. CPU is the
+CPU, GPU and traffic are read every 2 seconds, and the graphs show the last 40. CPU is the
 average of all cores. Traffic is in bytes per second, in and then out, and only
 counts real network devices, so nothing passes twice through bridges or VPNs.
 
-A CPU graph is full at 50 % and a traffic graph at 100 kB/s, or at the highest
+A CPU or GPU graph is full at 50 % and a traffic graph at 100 kB/s, or at the highest
 value it shows if that is more.
 
-The line under the CPU graph is the memory in use, without caches. It turns orange
+The line on the CPU plate is the memory in use, without caches. It turns orange
 above 85 %.
+
+With an NVIDIA card, the CPU plate also has the GPU: the CPU goes up in orange, the
+GPU down in grey, and each of the two loads has the line for its own memory. The
+popup adds the temperature and the power of the card, and its last 3 minutes. The
+numbers come from one `nvidia-smi` that keeps running, which may stop the card of a
+laptop from sleeping. Without `nvidia-smi` or a working driver, the plate only has the
+CPU. Only the first card is shown.
+
+The temperature of the CPU comes from the sensor of the processor, AMD or Intel. It is
+left out when there is none.
 
 The total of today is kept in the settings, so it survives a new login and a
 restart. If the bar is off at midnight, it starts again when the bar is back.

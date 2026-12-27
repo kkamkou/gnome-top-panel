@@ -64,7 +64,7 @@ The **Plate** with GNOME's own icons, such as network, volume and power off.
 _Avoid_: Tray, system menu
 
 **Graph**:
-The bars in the CPU and traffic **Plates**, one per 2 second sample.
+The bars in the CPU and traffic **Plates**, one per 2 second sample. With a graphics card, the CPU goes up and the GPU down.
 _Avoid_: Sparkline, chart
 
 **Claude plate**:
@@ -80,5 +80,5 @@ The average use since the 5 hours began. An even pace uses them up exactly at th
 _Avoid_: Rate, burn rate
 
 **Gauge**:
-The thin line at the foot of a **Plate**: how much of the 5 hours is left in the **Claude plate**, how much memory is in use in the CPU one, and how far the song is in the Spotify one.
+The thin line at the foot of a **Plate**: how much of the 5 hours is left in the **Claude plate**, how much memory is in use in the CPU one, with a second one for the graphics card, and how far the song is in the Spotify one.
 _Avoid_: Underline, progress bar

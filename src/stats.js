@@ -4,11 +4,12 @@ import GLib from 'gi://GLib';
 
 import {EventEmitter} from 'resource:///org/gnome/shell/misc/signals.js';
 
+import {Gpu} from './gpu.js';
 import {addTraffic, busiest, parseCpu, parseMemory, parseProcesses, parseTraffic} from './logic.js';
 
 const INTERVAL = 2; // seconds
 export const SAMPLES = 20; // on the bar
-export const TRAFFIC_SAMPLES = 84; // in the popup
+export const POPUP_SAMPLES = 84;
 const SAVE_INTERVAL = 300; // seconds
 export const PROCESSES = 4;
 
@@ -18,15 +19,37 @@ const read = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
 // Bridges, tunnels and containers would count the same traffic again
 const isHardware = name => GLib.file_test(`/sys/class/net/${name}/device`, GLib.FileTest.EXISTS);
 
+// AMD, and Intel; the first value of each is the one for the whole package
+const CPU_SENSORS = ['k10temp', 'zenpower', 'coretemp'];
+
+/** The file with the temperature of the CPU, or null. */
+function findCpuSensor() {
+    const root = '/sys/class/hwmon';
+    try {
+        const dir = GLib.Dir.open(root, 0);
+        for (let name; (name = dir.read_name()) !== null;) {
+            if (CPU_SENSORS.includes(read(`${root}/${name}/name`).trim()))
+                return `${root}/${name}/temp1_input`;
+        }
+    } catch {
+        // no sensors at all, such as in a virtual machine
+    }
+    return null;
+}
+
 const today = () => GLib.DateTime.new_now_local().format('%F');
 
-/** CPU load and network traffic of the last intervals, oldest first, and the memory. */
+/** CPU load, GPU load and network traffic of the last intervals, oldest first, and the memory. */
 export class SystemStats extends EventEmitter {
     constructor(settings) {
         super();
         this.cpu = new Array(SAMPLES).fill(0); // share of all cores, 0 to 1
-        this.received = new Array(TRAFFIC_SAMPLES).fill(0); // bytes per second
-        this.sent = new Array(TRAFFIC_SAMPLES).fill(0);
+        this.gpuLoad = new Array(POPUP_SAMPLES).fill(0); // 0 to 1
+        this.received = new Array(POPUP_SAMPLES).fill(0); // bytes per second
+        this.sent = new Array(POPUP_SAMPLES).fill(0);
+        this.gpu = null; // the last sample, see parseGpu(); null without a card
+        this._gpu = new Gpu(INTERVAL);
+        this._cpuSensor = findCpuSensor();
 
         this._settings = settings;
         this._boot = read('/proc/sys/kernel/random/boot_id').trim();
@@ -46,6 +69,7 @@ export class SystemStats extends EventEmitter {
 
     destroy() {
         GLib.source_remove(this._timer);
+        this._gpu.destroy();
         this._save();
     }
 
@@ -60,12 +84,22 @@ export class SystemStats extends EventEmitter {
     _read() {
         const traffic = parseTraffic(read('/proc/net/dev'), isHardware);
         this.memory = parseMemory(read('/proc/meminfo')); // bytes, used and total
+        this.temperature = this._readTemperature();
         this.today = addTraffic(this.today, {day: today(), boot: this._boot, bootDay: this._bootDay, ...traffic});
         return {
             time: GLib.get_monotonic_time() / 1e6,
             ...parseCpu(read('/proc/stat')),
             ...traffic,
         };
+    }
+
+    /** Of the CPU, in degrees, or null when unknown. */
+    _readTemperature() {
+        try {
+            return this._cpuSensor && Number(read(this._cpuSensor)) / 1000;
+        } catch {
+            return null; // the driver was unloaded
+        }
     }
 
     _sample() {
@@ -76,6 +110,8 @@ export class SystemStats extends EventEmitter {
             Math.max(0, to[key] - from[key]) / Math.max(1, to[per] - from[per]);
 
         push(this.cpu, rate('busy', 'total'));
+        this.gpu = this._gpu.latest;
+        push(this.gpuLoad, this.gpu?.load ?? 0);
         push(this.received, rate('received', 'time'));
         push(this.sent, rate('sent', 'time'));
         if (now.time - this._savedAt >= SAVE_INTERVAL)

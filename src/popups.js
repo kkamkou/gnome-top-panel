@@ -19,10 +19,12 @@ const WIDTH = 256;
 const CORES_HEIGHT = 32;
 const METER_WIDTH = 64;
 const METER_HEIGHT = 6;
+const GPU_HEIGHT = 28;
 const TRAFFIC_HEIGHT = 60;
 const TRAFFIC_BASE = 40; // received goes up from here, sent goes down
 const CHART_HEIGHT = 78;
-// traffic that fills its graphs, so that an idle machine shows low bars
+// load and traffic that fill their graphs, so that an idle machine shows low bars
+export const FULL_LOAD = 0.5;
 export const FULL_TRAFFIC = 100e3;
 
 const LABEL_MINUTES = 90; // after that, the curve reaches the text in the chart
@@ -36,6 +38,13 @@ function row(left, right) {
     box.add_child(left);
     box.add_child(right);
     return box;
+}
+
+const degrees = value => `${Math.round(value)}°`;
+
+function memoryText({used, total}) {
+    const gigabytes = bytes => (bytes / 1024 ** 3).toFixed(bytes < 9.95 * 1024 ** 3 ? 1 : 0);
+    return `${gigabytes(used)} of ${gigabytes(total)} GB`;
 }
 
 /** What the shell knows about the connection in use, without asking again. */
@@ -103,7 +112,7 @@ class HoverPopup extends St.BoxLayout {
     }
 });
 
-/** Load of each core, the memory, and the busiest programs. */
+/** Load of each core, the memory, the busiest programs, and the graphics card if there is one. */
 export const CpuPopup = GObject.registerClass(
 class CpuPopup extends HoverPopup {
     constructor(source, stats) {
@@ -118,12 +127,14 @@ class CpuPopup extends HoverPopup {
             width: Math.max(WIDTH, count * step),
             height: CORES_HEIGHT,
         }, cr => Shapes.cores(cr, CORES_HEIGHT, step, stats.cores));
+        this._cpu = label('', 'twoka-dim');
         this._memory = label('', 'twoka-dim');
-        this.add_child(row(label(`${count} cores`, 'twoka-dim'), this._memory));
+        this.add_child(row(this._cpu, this._memory));
         this.add_child(this._cores);
 
         this._rows = Array.from({length: PROCESSES}, () => this._createRow());
         this._fullShare = 1 / count; // one core
+        this._buildGpu();
 
         stats.connectObject('changed', () => this._update(), this);
         this._processes.connect('changed', (_processes, busiest) => this._show(busiest));
@@ -145,6 +156,28 @@ class CpuPopup extends HoverPopup {
         return process;
     }
 
+    _buildGpu() {
+        const stats = this._stats;
+        this._gpuName = label('', 'twoka-strong twoka-gpu-name');
+        this._gpuName.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        this._gpuState = label('', 'twoka-dim');
+        this._gpuGraph = drawing({style_class: 'twoka-chart', width: WIDTH, height: GPU_HEIGHT}, cr => {
+            Shapes.ground(cr, WIDTH, GPU_HEIGHT);
+            Shapes.graph(cr, 3, GPU_HEIGHT - 2, GPU_HEIGHT - 6, stats.gpuLoad, FULL_LOAD, Color.ACCENT, Color.WHITE);
+        });
+        this._gpuMeter = drawing({width: METER_WIDTH, height: METER_HEIGHT, y_align: Clutter.ActorAlign.CENTER}, cr => {
+            const {used, total} = stats.gpu?.memory ?? {used: 0, total: 1};
+            Shapes.meter(cr, METER_WIDTH, METER_HEIGHT, used / total, Color.DIM);
+        });
+        this._gpuMemory = label('', 'twoka-dim', {x_expand: true, x_align: Clutter.ActorAlign.END});
+        const memory = new St.BoxLayout({style_class: 'twoka-gpu-memory'});
+        [label('memory', 'twoka-dim'), this._gpuMeter, this._gpuMemory].forEach(actor => memory.add_child(actor));
+
+        this._gpu = new St.BoxLayout({style_class: 'twoka-gpu', orientation: Clutter.Orientation.VERTICAL});
+        [row(this._gpuName, this._gpuState), this._gpuGraph, memory].forEach(actor => this._gpu.add_child(actor));
+        this.add_child(this._gpu);
+    }
+
     _open() {
         this._show([]);
         this._rows[0].name.text = '…'; // the first numbers take a second
@@ -154,10 +187,22 @@ class CpuPopup extends HoverPopup {
     }
 
     _update() {
-        const gigabytes = bytes => (bytes / 1024 ** 3).toFixed(bytes < 9.95 * 1024 ** 3 ? 1 : 0);
-        const {used, total} = this._stats.memory;
-        this._memory.text = `memory ${gigabytes(used)} of ${gigabytes(total)} GB`;
+        const {cores, temperature, memory, gpu} = this._stats;
+        this._cpu.text = `${cores.length} cores${temperature === null ? '' : ` ${degrees(temperature)}`}`;
+        this._memory.text = `memory ${memoryText(memory)}`;
         this._cores.queue_repaint();
+
+        this._gpu.visible = gpu !== null;
+        if (!gpu)
+            return;
+        this._gpuName.text = gpu.name;
+        this._gpuState.text = [
+            gpu.temperature !== null && degrees(gpu.temperature),
+            gpu.power !== null && `${Math.round(gpu.power)} W`,
+        ].filter(text => text).join('  ');
+        this._gpuMemory.text = memoryText(gpu.memory);
+        this._gpuGraph.queue_repaint();
+        this._gpuMeter.queue_repaint();
     }
 
     // A meter is full at one whole core, or at the busiest program if that uses more

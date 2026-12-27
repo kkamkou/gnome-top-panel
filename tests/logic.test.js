@@ -2,8 +2,8 @@ import System from 'system';
 
 import {
     addSample, addTraffic, busiest, fitNames, forecast, formatBytes, formatDuration, formatRate, isNamedAfter,
-    parseClaude, parseCpu, parseMemory, parseParent, parseProcesses, parseSong, parseStreams, parseTraffic, runsOut,
-    shortTitle,
+    parseClaude, parseCpu, parseGpu, parseMemory, parseParent, parseProcesses, parseSong, parseStreams, parseTraffic,
+    runsOut, shortTitle,
 } from '../src/logic.js';
 
 let failed = 0;
@@ -89,6 +89,14 @@ check('runs out', [runsOut(72, 135), runsOut(100, 60), runsOut(24, 135), runsOut
 
 check('memory', parseMemory('MemTotal:       1000 kB\nMemFree:   100 kB\nMemAvailable:    600 kB\n'),
     {used: 400 * 1024, total: 1000 * 1024});
+
+const mebibytes = (used, total) => ({used: used * 1024 ** 2, total: total * 1024 ** 2});
+check('gpu', parseGpu('NVIDIA GeForce RTX 5090, 27, 1603, 32607, 42.40, 45.31'),
+    {name: 'RTX 5090', load: 0.27, memory: mebibytes(1603, 32607), temperature: 42.4, power: 45.31});
+check('gpu, no power', parseGpu('Quadro P400, 0, 10, 2000, 40, [N/A]'),
+    {name: 'Quadro P400', load: 0, memory: mebibytes(10, 2000), temperature: 40, power: null});
+check('gpu, no numbers', [parseGpu('No devices were found'), parseGpu(''), parseGpu('Card, [N/A], 1, 2, 3, 4')],
+    [null, null, null]);
 
 const day = (name, boot, received, sent, lastReceived, lastSent) =>
     ({day: name, boot, received, sent, lastReceived, lastSent});

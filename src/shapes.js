@@ -146,11 +146,11 @@ export function cores(cr, height, step, loads) {
     });
 }
 
-export function meter(cr, width, height, share) {
+export function meter(cr, width, height, share, color = Color.ACCENT) {
     setColor(cr, Color.PLATE);
     cr.rectangle(0, 0, width, height);
     cr.fill();
-    setColor(cr, Color.ACCENT);
+    setColor(cr, color);
     cr.rectangle(0, 0, Math.round(width * share), height);
     cr.fill();
 }

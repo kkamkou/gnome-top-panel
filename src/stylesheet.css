@@ -12,6 +12,7 @@
 
 #panel.twoka .twoka-dim { color: #a09a93; }
 #panel.twoka .twoka-strong { font-weight: 700; }
+#panel.twoka .twoka-accent { color: #ff8429; }
 #panel.twoka .twoka-time { color: #ffffff; font-weight: 700; }
 
 #panel.twoka .twoka-workspace { color: #a09a93; padding-bottom: 2px; }
@@ -96,6 +97,9 @@
 .twoka-popup .twoka-sent { margin-left: 16px; }
 .twoka-popup .twoka-process { spacing: 12px; margin-top: 4px; }
 .twoka-popup .twoka-process-name { width: 120px; } /* 15 characters, the longest name the kernel keeps */
+.twoka-popup .twoka-gpu { border-top: 1px solid #4a4541; margin-top: 9px; padding-top: 8px; }
+.twoka-popup .twoka-gpu-name { max-width: 160px; }
+.twoka-popup .twoka-gpu-memory { spacing: 12px; }
 .twoka-popup .twoka-process-share { font-weight: 700; width: 48px; text-align: right; }
 
 .popup-menu-content.twoka-menu { padding: 5px; }

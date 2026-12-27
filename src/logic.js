@@ -217,6 +217,30 @@ export function parseMemory(meminfo) {
 }
 
 /**
+ * @param {string} line - name, load, memory used and total, temperature and
+ *     power, from nvidia-smi without units
+ * @returns {?{name: string, load: number, memory: {used: number, total: number},
+ *     temperature: ?number, power: ?number}} load from 0 to 1, bytes, degrees and
+ *     watts; null when the line has no load or memory
+ */
+export function parseGpu(line) {
+    const [name, ...fields] = line.split(', ');
+    // a value that the card does not know is [N/A]
+    const [load, used, total, temperature, power] =
+        Array.from({length: 5}, (_, i) => fields[i] ? Number(fields[i]) : NaN);
+    if (![load, used, total].every(Number.isFinite))
+        return null;
+    const known = value => Number.isFinite(value) ? value : null;
+    return {
+        name: name.replace(/^NVIDIA /, '').replace(/^GeForce /, ''),
+        load: load / 100,
+        memory: {used: used * 1024 ** 2, total: total * 1024 ** 2},
+        temperature: known(temperature),
+        power: known(power),
+    };
+}
+
+/**
  * Traffic of one day, from counters that start again at each boot.
  *
  * @param {object} saved - the last result: day, boot, received and sent of that

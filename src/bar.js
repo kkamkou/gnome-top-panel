@@ -14,7 +14,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ClaudeStats} from './claude.js';
 import * as Ghostty from './ghostty.js';
 import {fitNames, formatRate} from './logic.js';
-import {ClaudeMenu, CpuPopup, FULL_TRAFFIC, TrafficPopup} from './popups.js';
+import {ClaudeMenu, CpuPopup, FULL_LOAD, FULL_TRAFFIC, TrafficPopup} from './popups.js';
 import * as Shapes from './shapes.js';
 import {Color, HEIGHT, SLANT} from './shapes.js';
 import {SAMPLES, SystemStats} from './stats.js';
@@ -41,8 +41,9 @@ const LOGO_GAP = 6;
 const GRAPH = SAMPLES * Shapes.BAR;
 const ARROW = 23; // an arrow with the space around it
 const VALUE = 36; // 4 characters, so that nothing moves when a value changes
+const VALUE_GAP = 9;
+const PERCENT = 27; // 3 characters, the usual width of a load
 
-const FULL_CPU = 0.5; // load that fills the graph, so that an idle machine shows low bars
 const MEMORY_WARNING = 0.85;
 
 const HOVER = {alpha: 0.08};
@@ -274,9 +275,10 @@ class Bar extends St.Widget {
 
     _buildStats(settings) {
         this._cpu = new St.Label({style_class: 'twoka-strong'});
+        this._gpu = new St.Label({style_class: 'twoka-strong', visible: false});
         this._received = new St.Label({style_class: 'twoka-strong'});
         this._sent = new St.Label();
-        [this._cpu, this._received, this._sent].forEach(label => this.add_child(label));
+        [this._cpu, this._gpu, this._received, this._sent].forEach(label => this.add_child(label));
 
         this._cpuButton = new St.Widget({reactive: true, track_hover: true, accessible_name: 'CPU'});
         this._watch(this._cpuButton);
@@ -298,7 +300,13 @@ class Bar extends St.Widget {
 
         this._stats = new SystemStats(settings);
         const update = () => {
-            this._cpu.text = `${Math.round(this._stats.cpu.at(-1) * 100)}%`;
+            const {cpu, gpu} = this._stats;
+            this._cpu.text = percent(cpu.at(-1));
+            this._gpu.visible = gpu !== null;
+            this._gpu.text = gpu ? percent(gpu.load) : '';
+            // the colour of its half of the graph
+            this._cpu.style_class = gpu ? 'twoka-strong twoka-accent' : 'twoka-strong';
+            this._cpuButton.accessible_name = gpu ? 'CPU and GPU' : 'CPU';
             this._received.text = formatRate(this._stats.received.at(-1));
             this._sent.text = formatRate(this._stats.sent.at(-1));
             this._taskbar.player.tick();
@@ -436,10 +444,12 @@ class Bar extends St.Widget {
         this._trafficPlate = {left: trafficLeft, right, received};
 
         const cpuRight = trafficLeft - GAP;
-        const cpuLeft = cpuRight - 2 * PADDING - GRAPH - 9 - VALUE;
-        placeValue(this._cpu, cpuLeft + SLANT + PADDING + GRAPH + 9);
+        const values = this._gpu.visible ? [this._cpu, this._gpu] : [this._cpu];
+        const cpuLeft = cpuRight - 2 * PADDING - GRAPH - values.length * (VALUE_GAP + VALUE);
+        const cpuValue = cpuLeft + SLANT + PADDING + GRAPH + VALUE_GAP;
+        values.forEach((label, i) => placeValue(label, cpuValue + i * (VALUE + VALUE_GAP)));
         place(this._cpuButton, cpuLeft + SLANT, cpuRight - cpuLeft);
-        this._cpuPlate = {left: cpuLeft, right: cpuRight};
+        this._cpuPlate = {left: cpuLeft, right: cpuRight, value: cpuValue, mirrored: values.length > 1};
         return cpuLeft;
     }
 
@@ -632,11 +642,19 @@ class Bar extends St.Widget {
         Shapes.plate(cr, cpu.left, cpu.right, Color.PLATE, round);
         if (this._cpuButton.hover)
             Shapes.plate(cr, cpu.left, cpu.right, Color.WHITE, {...round, ...HOVER});
-        Shapes.graph(cr, cpu.left + SLANT + PADDING, 20, 15, this._stats.cpu, FULL_CPU,
-            Color.ACCENT, Color.WHITE);
-        const {used, total} = this._stats.memory;
-        Shapes.gauge(cr, cpu.left + SLANT + PADDING, GRAPH + 9 + VALUE, used / total,
+        const {gpu, memory} = this._stats;
+        const graph = cpu.left + SLANT + PADDING;
+        const memoryGauge = (x, width, {used, total}) => Shapes.gauge(cr, x, width, used / total,
             used / total > MEMORY_WARNING ? Color.ACCENT : Color.DIM);
+        if (gpu && cpu.mirrored) { // it draws once before the layout follows a card that comes or goes
+            Shapes.graph(cr, graph, 14, 10, this._stats.cpu, FULL_LOAD, Color.ACCENT);
+            Shapes.graph(cr, graph, 15, -10, this._stats.gpuLoad.slice(-SAMPLES), FULL_LOAD, Color.DIM);
+            [memory, gpu.memory].forEach((each, i) =>
+                memoryGauge(cpu.value + VALUE - PERCENT + i * (VALUE + VALUE_GAP), PERCENT, each));
+        } else {
+            Shapes.graph(cr, graph, 20, 15, this._stats.cpu, FULL_LOAD, Color.ACCENT, Color.WHITE);
+            memoryGauge(graph, GRAPH + VALUE_GAP + VALUE, memory);
+        }
 
         const {left, right, received} = this._trafficPlate;
         Shapes.plate(cr, left, right, Color.PLATE, round);
@@ -665,6 +683,8 @@ const isLit = (actor, menuOpen = false) => actor.hover || actor.has_key_focus() 
 
 // The shell pads one-digit hours with a space
 const clockTime = dateTime => formatTime(dateTime, {timeOnly: true}).trim();
+
+const percent = share => `${Math.round(share * 100)}%`;
 
 const natural = actor => Math.ceil(actor.get_preferred_width(-1)[1]);
 
