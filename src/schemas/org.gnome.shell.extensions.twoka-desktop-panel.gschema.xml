@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="org.gnome.shell.extensions.twoka-desktop-panel" path="/org/gnome/shell/extensions/twoka-desktop-panel/">
+    <key name="close-signal" type="s">
+      <choices>
+        <choice value="close"/>
+        <choice value="TERM"/>
+        <choice value="KILL"/>
+      </choices>
+      <default>'close'</default>
+      <summary>What a middle click on a window sends: a request to close the window, or a signal to its process</summary>
+    </key>
     <key name="claude-script" type="s">
       <default>'~/.programs/scripts/claude-quota.sh'</default>
       <summary>Script that prints the Claude usage. Empty hides the plate.</summary>

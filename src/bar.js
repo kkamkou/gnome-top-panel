@@ -67,7 +67,7 @@ class Bar extends St.Widget {
         const settings = extension.getSettings();
         this._buildApps();
         this._buildWorkspaces();
-        this._buildTaskbar(iconsDir);
+        this._buildTaskbar(iconsDir, settings);
         this._buildControls();
         this._buildPlus();
         this._buildStats(settings);
@@ -198,8 +198,8 @@ class Bar extends St.Widget {
         return button;
     }
 
-    _buildTaskbar(iconsDir) {
-        this._taskbar = new Taskbar(iconsDir);
+    _buildTaskbar(iconsDir, settings) {
+        this._taskbar = new Taskbar(iconsDir, settings);
         this._taskbar.connect('button-added', (_taskbar, button) => {
             this._watch(button);
             button.connect('menu-toggled', () => this._repaint());

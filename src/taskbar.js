@@ -42,7 +42,7 @@ export const TaskButton = GObject.registerClass({
     Signals: {'menu-toggled': {}, 'mute-clicked': {}, 'synced': {}},
 },
 class TaskButton extends St.Button {
-    constructor(app, window, iconsDir) {
+    constructor(app, window, iconsDir, settings) {
         super({
             style_class: window ? 'twoka-window' : 'twoka-closed',
             button_mask: St.ButtonMask.PRIMARY | St.ButtonMask.MIDDLE | St.ButtonMask.SECONDARY,
@@ -54,6 +54,7 @@ class TaskButton extends St.Button {
         });
         this.app = app;
         this.window = window;
+        this._settings = settings;
         this.song = null;
 
         const box = new St.BoxLayout();
@@ -157,8 +158,9 @@ class TaskButton extends St.Button {
 
         if (mouseButton === Clutter.BUTTON_SECONDARY) {
             this._openMenu();
-        } else if (!this.window || mouseButton === Clutter.BUTTON_MIDDLE ||
-            modifiers & Clutter.ModifierType.CONTROL_MASK) {
+        } else if (this.window && mouseButton === Clutter.BUTTON_MIDDLE) {
+            this._close();
+        } else if (!this.window || modifiers & Clutter.ModifierType.CONTROL_MASK) {
             this._launch();
         } else if (modifiers & Clutter.ModifierType.SHIFT_MASK ||
             this.focused && !Main.overview.visible) {
@@ -166,6 +168,16 @@ class TaskButton extends St.Button {
         } else {
             Main.activateWindow(this.window);
         }
+    }
+
+    // TERM and KILL go to the process, so they take all its windows along
+    _close() {
+        const signal = this._settings.get_string('close-signal');
+        const pid = this.window.get_pid();
+        if (signal === 'close' || pid <= 0) // kill takes 0 and below for a group of processes
+            this.window.delete(global.get_current_time());
+        else
+            Gio.Subprocess.new(['kill', '-s', signal, `${pid}`], Gio.SubprocessFlags.NONE);
     }
 
     // Opens a window here. Apps that only have one window show that one,
@@ -196,11 +208,12 @@ class TaskButton extends St.Button {
 
 /** Keeps one button per window of the current workspace and per closed pinned app. */
 export class Taskbar extends EventEmitter {
-    constructor(iconsDir) {
+    constructor(iconsDir, settings) {
         super();
         this.windows = [];
         this.closed = [];
         this._iconsDir = iconsDir;
+        this._settings = settings;
         this._tracker = Shell.WindowTracker.get_default();
         this._favorites = AppFavorites.getAppFavorites();
         this._sound = new Sound();
@@ -328,7 +341,7 @@ export class Taskbar extends EventEmitter {
 
     _create(app, window) {
         window?.connectObject('notify::skip-taskbar', () => this._queueSync(), this);
-        const button = new TaskButton(app, window, this._iconsDir);
+        const button = new TaskButton(app, window, this._iconsDir, this._settings);
         button.connect('mute-clicked', () => this.toggleMute(button));
         button.connect('synced', () => this.emit('changed'));
         this.emit('button-added', button);

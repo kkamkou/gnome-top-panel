@@ -29,7 +29,8 @@ Don't enable it together with Dash to Panel. Both take over the panel.
 | Workspace | click | switch to it, or open the overview if it is the current one |
 | Window | click | focus it, or minimise it if it has the focus |
 | Window | Shift + click | minimise |
-| Window | middle click, Ctrl + click | new window |
+| Window | middle click | close it |
+| Window | Ctrl + click | new window |
 | Window, pinned app | right click | app menu |
 | Speaker on a window | click | mute the app, or unmute it |
 | Spotify | click a button | previous song, pause or play, next song |
@@ -52,6 +53,10 @@ their icon. A dark icon on bright orange means that the window wants attention.
 
 A plate is lit while the pointer or the keyboard focus is on it, or its menu is
 open.
+
+A middle click asks the window to close, like its own close button, so the app can
+still ask to save. The settings can make it send SIGTERM or SIGKILL to the app
+instead. These end the app with all its windows, and SIGKILL loses unsaved work.
 
 Windows are in the order their apps were opened, so a new app appears on the
 right. The plus is hidden when Ghostty is not installed. The power mode has no
