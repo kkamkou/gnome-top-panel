@@ -12,6 +12,7 @@ import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {followPopupFont} from './font.js';
 import {isNamedAfter, NAME_MAX, shortTitle} from './logic.js';
 import {Player} from './player.js';
 import {Sound} from './sound.js';
@@ -197,6 +198,7 @@ class TaskButton extends St.Button {
             if (this.window)
                 this._menu.addAction('Close Window', () => this.window.delete(global.get_current_time()));
             this._menu.box.add_style_class_name('twoka-popup twoka-menu');
+            followPopupFont(this._menu.box, this._settings);
             this._menu.connect('open-state-changed', () => this.emit('menu-toggled'));
             this._menu.actor.hide();
             Main.uiGroup.add_child(this._menu.actor);

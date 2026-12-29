@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Everything here is plain JavaScript without Shell imports, so `make test` can run it.
 
-export const NAME_MAX = 216; // 24 characters
-export const NAME_MIN = 45; // 5 characters
+export const NAME_MAX = 216; // about 30 characters
+export const NAME_MIN = 45; // about 6 characters
 
 export const SESSION_MINUTES = 5 * 60;
 const MESSAGE_MAX = 24; // characters, so that an error leaves room for the windows

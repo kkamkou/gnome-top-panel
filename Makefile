@@ -9,7 +9,7 @@ all: $(ZIP)
 $(ZIP): $(SOURCES)
 	mkdir -p build
 	gnome-extensions pack src --force --out-dir build \
-		$(foreach f,bar claude ghostty gpu logic player popups shapes sound stats taskbar tray,--extra-source=$(f).js) --extra-source=icons
+		$(foreach f,bar claude font ghostty gpu logic player popups shapes sound stats taskbar tray,--extra-source=$(f).js) --extra-source=icons
 
 test:
 	gjs -m tests/logic.test.js

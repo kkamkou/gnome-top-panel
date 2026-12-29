@@ -62,6 +62,16 @@ Windows are in the order their apps were opened, so a new app appears on the
 right. The plus is hidden when Ghostty is not installed. The power mode has no
 icon on the bar; it is still in the Quick Settings.
 
+## Font
+
+The font of the bar and its popups, and its size, are in the settings. A change
+shows at once. The default is Cuprum at 17 px, which is not part of this extension:
+get it from Google Fonts. Without it, the texts use the default sans-serif font.
+
+Numbers have a fixed place, so they don't move when they change. In a font whose
+digits differ in width, such as Cuprum, the clock and the Claude usage can still
+move a little.
+
 ## Sound
 
 A window has a speaker while its app plays something. Sound belongs to a process,

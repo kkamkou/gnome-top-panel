@@ -1,13 +1,12 @@
-/* Text and icon colours. The plates are drawn in shapes.js. */
+/* Text and icon colours. The plates are drawn in shapes.js, and the font comes from font.js. */
 
 #panel.twoka,
 #panel.twoka:overview {
   height: 30px;
   background-color: #161616;
   color: #f1efec;
-  font-family: "Adwaita Mono", monospace;
-  font-size: 15px;
   font-weight: 400;
+  font-feature-settings: "tnum"; /* digits of one width, if the font has them */
 }
 
 #panel.twoka .twoka-dim { color: #a09a93; }
@@ -83,20 +82,19 @@
   border-radius: 6px;
   box-shadow: none;
   color: #f1efec;
-  font-family: "Adwaita Mono", monospace;
-  font-size: 13px;
   font-weight: 400;
+  font-feature-settings: "tnum";
   padding: 12px;
 }
 .twoka-popup .twoka-dim { color: #a09a93; }
 .twoka-popup .twoka-strong { font-weight: 700; }
 .twoka-popup .twoka-accent { color: #ff8429; font-weight: 700; }
 .twoka-popup .twoka-chart { margin: 8px 0; }
-.twoka-popup .twoka-even { color: #a09a93; font-size: 10px; margin: 0 6px 20px 0; }
+.twoka-popup .twoka-even { color: #a09a93; font-size: 0.77em; margin: 0 6px 20px 0; }
 .twoka-popup .twoka-connection { max-width: 136px; }
 .twoka-popup .twoka-sent { margin-left: 16px; }
 .twoka-popup .twoka-process { spacing: 12px; margin-top: 4px; }
-.twoka-popup .twoka-process-name { width: 120px; } /* 15 characters, the longest name the kernel keeps */
+.twoka-popup .twoka-process-name { width: 120px; } /* the kernel keeps 15 characters */
 .twoka-popup .twoka-gpu { border-top: 1px solid #4a4541; margin-top: 9px; padding-top: 8px; }
 .twoka-popup .twoka-gpu-name { max-width: 160px; }
 .twoka-popup .twoka-gpu-memory { spacing: 12px; }

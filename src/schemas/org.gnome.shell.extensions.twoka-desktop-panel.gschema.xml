@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="org.gnome.shell.extensions.twoka-desktop-panel" path="/org/gnome/shell/extensions/twoka-desktop-panel/">
+    <key name="font-family" type="s">
+      <default>'Cuprum'</default>
+      <summary>Font of the bar and its popups</summary>
+    </key>
+    <key name="font-size" type="u">
+      <range min="10" max="20"/>
+      <default>17</default>
+      <summary>Size of the text on the bar in pixels. The popups are a bit smaller.</summary>
+    </key>
     <key name="close-signal" type="s">
       <choices>
         <choice value="close"/>

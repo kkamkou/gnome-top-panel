@@ -12,6 +12,7 @@ import {formatTime} from 'resource:///org/gnome/shell/misc/dateUtils.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ClaudeStats} from './claude.js';
+import {followFont} from './font.js';
 import * as Ghostty from './ghostty.js';
 import {fitNames, formatRate} from './logic.js';
 import {ClaudeMenu, CpuPopup, FULL_LOAD, FULL_TRAFFIC, TrafficPopup} from './popups.js';
@@ -40,9 +41,7 @@ const LOGO = 20;
 const LOGO_GAP = 6;
 const GRAPH = SAMPLES * Shapes.BAR;
 const ARROW = 23; // an arrow with the space around it
-const VALUE = 36; // 4 characters, so that nothing moves when a value changes
 const VALUE_GAP = 9;
-const PERCENT = 27; // 3 characters, the usual width of a load
 
 const MEMORY_WARNING = 0.85;
 
@@ -65,6 +64,7 @@ class Bar extends St.Widget {
 
         const iconsDir = extension.dir.get_child('icons');
         const settings = extension.getSettings();
+        followFont(this, settings);
         this._buildApps();
         this._buildWorkspaces();
         this._buildTaskbar(iconsDir, settings);
@@ -280,6 +280,12 @@ class Bar extends St.Widget {
         this._sent = new St.Label();
         [this._cpu, this._gpu, this._received, this._sent].forEach(label => this.add_child(label));
 
+        // Never seen, only measured: the space of a value, so that nothing moves
+        // when it changes, and the usual width of a load
+        [this._widest, this._usual] = ['100%\n888K', '27%'].map(text =>
+            new St.Label({text, style_class: 'twoka-strong', opacity: 0}));
+        [this._widest, this._usual].forEach(label => this.add_child(label));
+
         this._cpuButton = new St.Widget({reactive: true, track_hover: true, accessible_name: 'CPU'});
         this._watch(this._cpuButton);
         const doubleClick = new Clutter.ClickGesture({
@@ -314,8 +320,8 @@ class Bar extends St.Widget {
         };
         this._stats.connect('changed', update);
         update();
-        this._cpuPopup = new CpuPopup(this._cpuButton, this._stats);
-        this._trafficPopup = new TrafficPopup(this._trafficButton, this._stats);
+        this._cpuPopup = new CpuPopup(this._cpuButton, this._stats, settings);
+        this._trafficPopup = new TrafficPopup(this._trafficButton, this._stats, settings);
     }
 
     _buildClaude(settings, iconsDir) {
@@ -333,7 +339,7 @@ class Bar extends St.Widget {
         }
         this.add_child(this._claude);
 
-        this._claudeMenu = new ClaudeMenu(this._claudeButton, this._claude,
+        this._claudeMenu = new ClaudeMenu(this._claudeButton, this._claude, settings,
             time => clockTime(GLib.DateTime.new_from_unix_local(time)));
         this._claudeMenu.connect('open-state-changed', () => this._repaint());
         this._claudeButton.connect('clicked', () => this._claudeMenu.toggle());
@@ -436,20 +442,26 @@ class Bar extends St.Widget {
     }
 
     _layoutStats(right) {
-        const trafficLeft = right - 2 * PADDING - GRAPH - 2 * (ARROW + VALUE);
+        const value = natural(this._widest);
+        const percentWidth = natural(this._usual);
+        [this._widest, this._usual].forEach(label => place(label, 0, 0));
+
+        const trafficLeft = right - 2 * PADDING - GRAPH - 2 * (ARROW + value);
         const received = trafficLeft + SLANT + PADDING + GRAPH + ARROW;
-        placeValue(this._received, received);
-        placeValue(this._sent, received + VALUE + ARROW);
+        const sent = received + value + ARROW;
+        placeValue(this._received, received + value);
+        placeValue(this._sent, sent + value);
         place(this._trafficButton, trafficLeft + SLANT, right - trafficLeft);
-        this._trafficPlate = {left: trafficLeft, right, received};
+        this._trafficPlate = {left: trafficLeft, right, received, sent};
 
         const cpuRight = trafficLeft - GAP;
         const values = this._gpu.visible ? [this._cpu, this._gpu] : [this._cpu];
-        const cpuLeft = cpuRight - 2 * PADDING - GRAPH - values.length * (VALUE_GAP + VALUE);
-        const cpuValue = cpuLeft + SLANT + PADDING + GRAPH + VALUE_GAP;
-        values.forEach((label, i) => placeValue(label, cpuValue + i * (VALUE + VALUE_GAP)));
+        const cpuLeft = cpuRight - 2 * PADDING - GRAPH - values.length * (VALUE_GAP + value);
+        // where the values end
+        const ends = values.map((_label, i) => cpuLeft + SLANT + PADDING + GRAPH + (i + 1) * (VALUE_GAP + value));
+        values.forEach((label, i) => placeValue(label, ends[i]));
         place(this._cpuButton, cpuLeft + SLANT, cpuRight - cpuLeft);
-        this._cpuPlate = {left: cpuLeft, right: cpuRight, value: cpuValue, mirrored: values.length > 1};
+        this._cpuPlate = {left: cpuLeft, right: cpuRight, ends, percentWidth};
         return cpuLeft;
     }
 
@@ -646,17 +658,17 @@ class Bar extends St.Widget {
         const graph = cpu.left + SLANT + PADDING;
         const memoryGauge = (x, width, {used, total}) => Shapes.gauge(cr, x, width, used / total,
             used / total > MEMORY_WARNING ? Color.ACCENT : Color.DIM);
-        if (gpu && cpu.mirrored) { // it draws once before the layout follows a card that comes or goes
+        if (gpu && cpu.ends.length > 1) { // it draws once before the layout follows a card that comes or goes
             Shapes.graph(cr, graph, 14, 10, this._stats.cpu, FULL_LOAD, Color.ACCENT);
             Shapes.graph(cr, graph, 15, -10, this._stats.gpuLoad.slice(-SAMPLES), FULL_LOAD, Color.DIM);
             [memory, gpu.memory].forEach((each, i) =>
-                memoryGauge(cpu.value + VALUE - PERCENT + i * (VALUE + VALUE_GAP), PERCENT, each));
+                memoryGauge(cpu.ends[i] - cpu.percentWidth, cpu.percentWidth, each));
         } else {
             Shapes.graph(cr, graph, 20, 15, this._stats.cpu, FULL_LOAD, Color.ACCENT, Color.WHITE);
-            memoryGauge(graph, GRAPH + VALUE_GAP + VALUE, memory);
+            memoryGauge(graph, cpu.ends[0] - graph, memory);
         }
 
-        const {left, right, received} = this._trafficPlate;
+        const {left, right, received, sent} = this._trafficPlate;
         Shapes.plate(cr, left, right, Color.PLATE, round);
         if (isLit(this._trafficButton))
             Shapes.plate(cr, left, right, Color.WHITE, {...round, ...HOVER});
@@ -665,7 +677,7 @@ class Bar extends St.Widget {
         Shapes.graph(cr, left + SLANT + PADDING, 17, -7, this._stats.sent.slice(-SAMPLES),
             FULL_TRAFFIC, Color.DIM);
         Shapes.arrow(cr, received - 10, true, Color.ACCENT);
-        Shapes.arrow(cr, received + VALUE + ARROW - 10, false, Color.DIM);
+        Shapes.arrow(cr, sent - 10, false, Color.DIM);
     }
 
     _drawClock(cr) {
@@ -695,10 +707,9 @@ function place(actor, x, width, y = 0, height = HEIGHT) {
     actor.allocate(box);
 }
 
-// Aligned to the right of its fixed space
-function placeValue(label, x) {
+function placeValue(label, end) {
     const width = natural(label);
-    placeText(label, x + VALUE - width, width);
+    placeText(label, end - width, width);
 }
 
 // Texts are centred on the plates, which end above the line

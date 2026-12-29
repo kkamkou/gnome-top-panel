@@ -2,6 +2,7 @@
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
+import Pango from 'gi://Pango';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
@@ -15,6 +16,22 @@ export default class TwokaPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
         window._settings = settings;
+
+        const family = new Gtk.FontDialogButton({
+            dialog: new Gtk.FontDialog(),
+            level: Gtk.FontLevel.FAMILY,
+            font_desc: Pango.FontDescription.from_string(`${settings.get_string('font-family')},`),
+            use_font: true,
+            valign: Gtk.Align.CENTER,
+        });
+        family.connect('notify::font-desc', () => settings.set_string('font-family', family.font_desc.get_family()));
+        const font = new Adw.ActionRow({title: 'Font', activatable_widget: family});
+        font.add_suffix(family);
+
+        const size = Adw.SpinRow.new_with_range(10, 20, 1);
+        size.title = 'Font size';
+        size.subtitle = 'Pixels on the bar. The popups are a bit smaller.';
+        settings.bind('font-size', size, 'value', Gio.SettingsBindFlags.DEFAULT);
 
         const signal = new Adw.ComboRow({
             title: 'Middle click sends',
@@ -33,12 +50,16 @@ export default class TwokaPreferences extends ExtensionPreferences {
         interval.subtitle = 'Seconds. The usage API is rate limited, so 120 is the minimum.';
         settings.bind('claude-interval', interval, 'value', Gio.SettingsBindFlags.DEFAULT);
 
+        const text = new Adw.PreferencesGroup({title: 'Text'});
+        text.add(font);
+        text.add(size);
         const windows = new Adw.PreferencesGroup({title: 'Windows'});
         windows.add(signal);
         const claude = new Adw.PreferencesGroup({title: 'Claude'});
         claude.add(script);
         claude.add(interval);
         const page = new Adw.PreferencesPage();
+        page.add(text);
         page.add(windows);
         page.add(claude);
         window.add(page);

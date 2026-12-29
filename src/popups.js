@@ -8,6 +8,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import {followPopupFont} from './font.js';
 import {forecast, formatBytes, formatDuration, SESSION_MINUTES} from './logic.js';
 import * as Shapes from './shapes.js';
 import {Color} from './shapes.js';
@@ -70,9 +71,10 @@ function drawing(params, draw) {
 /** Opens while the pointer rests on `source`. */
 const HoverPopup = GObject.registerClass(
 class HoverPopup extends St.BoxLayout {
-    constructor(source) {
+    constructor(source, settings) {
         super({style_class: 'twoka-popup', orientation: Clutter.Orientation.VERTICAL, visible: false});
         this._source = source;
+        followPopupFont(this, settings);
         source.connectObject('notify::hover', () => this._onHover(), this);
         this.connect('destroy', () => {
             source.disconnectObject(this);
@@ -115,8 +117,8 @@ class HoverPopup extends St.BoxLayout {
 /** Load of each core, the memory, the busiest programs, and the graphics card if there is one. */
 export const CpuPopup = GObject.registerClass(
 class CpuPopup extends HoverPopup {
-    constructor(source, stats) {
-        super(source);
+    constructor(source, stats, settings) {
+        super(source, settings);
         this._stats = stats;
         this._processes = new ProcessStats();
 
@@ -221,8 +223,8 @@ class CpuPopup extends HoverPopup {
 /** The connection, its traffic in the last minutes, and what today added up to. */
 export const TrafficPopup = GObject.registerClass(
 class TrafficPopup extends HoverPopup {
-    constructor(source, stats) {
-        super(source);
+    constructor(source, stats, settings) {
+        super(source, settings);
         this._stats = stats;
 
         this._name = label('', 'twoka-strong twoka-connection');
@@ -264,11 +266,12 @@ class TrafficPopup extends HoverPopup {
 
 /** How the 5 hours were used, and whether they last at this pace. */
 export class ClaudeMenu extends PopupMenu.PopupMenu {
-    constructor(source, claude, formatTime) {
+    constructor(source, claude, settings, formatTime) {
         super(source, 0.5, St.Side.TOP);
         this._claude = claude;
         this._formatTime = formatTime;
         this.box.add_style_class_name('twoka-popup');
+        followPopupFont(this.box, settings);
 
         const header = new St.BoxLayout();
         this._reset = label('', 'twoka-dim', {x_expand: true, x_align: Clutter.ActorAlign.END});
