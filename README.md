@@ -147,14 +147,14 @@ The script prints one line in one of these forms:
 
 ## App icons
 
-`src/icons/<desktop file id>-symbolic.svg`, one colour, drawn at its final size
-inside 24 x 24. Other apps use their own symbolic icon, or a grey version of
-their normal one.
+`src/icons/<desktop file id>-symbolic.svg`, drawn at its final size inside
+24 x 24. The bar sets the colour. The second tone is the same colour at 45 %
+opacity. Use only filled shapes, because the shell also fills strokes. Other apps
+use their own symbolic icon, or a grey version of their normal one.
 
-Ghostty, Chrome, Spotify, IntelliJ, Zed and Claude come from Simple Icons;
-Calculator and Files from GNOME; RustRover, SmartGit and Amplenote are derived
-from the apps' own icons; System Monitor is redrawn. The logos are trademarks of
-their owners. Check their terms before publishing this extension.
+Ghostty and Claude come from Simple Icons and have one tone, like System Monitor.
+The others are redrawn, most of them after the apps' own icons. The logos are
+trademarks of their owners. Check their terms before publishing this extension.
 
 ## Develop
 
